@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Dashboard</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+    html, body { height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; }
+    body { background: radial-gradient(ellipse at 50% -10%, #1d6a4f 0%, #0c3326 42%, #051510 100%); color: #fff;  }
+    #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+    .stage { position: relative; z-index: 1; }
+    /* string of lights */
+    .lights { position: absolute; top: 0; left: 0; right: 0; height: 5.5vh; z-index: 3; pointer-events: none; display: flex; justify-content: space-around; padding: 0 1vw;
+      background: linear-gradient(#1a1a1a, #1a1a1a) 0 1.2vh / 100% .35vh no-repeat; }
+    .lights i { position: relative; width: 1.5vh; height: 2.6vh; margin-top: 1.4vh; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--b);
+      box-shadow: 0 .4vh 2.2vh .4vh var(--b); animation: twinkle 2.4s ease-in-out infinite; animation-delay: var(--d); }
+    .lights i:nth-child(even) { margin-top: 2.2vh; }
+    .lights i::before { content: ""; position: absolute; top: -.7vh; left: 50%; transform: translateX(-50%); width: .9vh; height: .8vh; background: #3a3a3a; border-radius: .15vh; }
+    @keyframes twinkle { 0%,100% { opacity: 1; } 50% { opacity: .35; box-shadow: 0 .4vh .8vh 0 var(--b); } }
+    .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .panels { flex: 1; display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); min-height: 0; --gs: 1; }
+    .panel {
+      display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: calc(1.8cqh * var(--gs));
+      padding: 5.5vh 2vw 2.4vh; position: relative; border-right: 1px solid rgba(212,165,55,.18); min-width: 0;
+      container-type: size; --orn: min(41.1cqh * var(--gs), 75cqw * var(--gs), 92cqw);   /* --gs: Admin's group size, see fitGroups() */
+    }
+    .panel:last-child { border-right: 0; }
+    .panel::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, var(--c) 0%, transparent 62%); opacity: .18; transition: opacity .6s; }
+    .panel.leader::before { opacity: .32; }
+    .pic { width: var(--orn); flex: none; margin-top: calc(var(--orn) * .37); aspect-ratio: 1; border-radius: 50%; padding: .9vh; background: var(--c); position: relative;
+      box-shadow: 0 0 0 .6vh rgba(255,255,255,.12), 0 2vh 6vh rgba(0,0,0,.5); transition: box-shadow .6s, transform .6s; }
+    .pic::before { content: ""; position: absolute; top: -9%; left: 50%; transform: translateX(-50%); width: 24%; height: 10%; z-index: 2;
+      border-radius: .8vh .8vh .3vh .3vh; background: linear-gradient(90deg, #8f6512, #f3d77e 45%, #8f6512); }
+    .pic::after { content: ""; position: absolute; top: -17%; left: 50%; transform: translateX(-50%); width: 8.5%; height: 8.5%; border: max(2px, .45vh) solid #c9a24a; border-bottom-color: transparent; border-radius: 50%; z-index: 1; }
+    .panel.leader .pic { box-shadow: 0 0 0 .8vh var(--gold), 0 0 10vh var(--gold); }
+    /* leader "lasers": gold streaks shot outward from the ornament's edge, each at a fresh random angle every shot.
+       z-index -1 keeps them behind the ornament (.pic must not get a transform, or it would become a stacking context) */
+    .rays { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .8s; }
+    .panel.leader .rays { opacity: 1; }
+    .panel:not(.leader) .rays i { animation-play-state: paused; }
+    .rays i { position: absolute; left: 0; top: 0; width: calc(var(--orn) * .38); height: max(1.5px, .28vh); margin-top: calc(max(1.5px, .28vh) / -2);
+      border-radius: 99px; transform-origin: 0 50%; opacity: 0;
+      background: linear-gradient(90deg, rgba(255, 214, 102, 0), rgba(255, 214, 102, .85) 65%, #fffbe6);
+      box-shadow: 0 0 1vh .1vh rgba(255, 214, 102, .7);
+      animation: zap var(--t, 1.9s) cubic-bezier(.15, .75, .35, 1) var(--d, 0s) infinite; }
+    @keyframes zap {
+      0%   { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--orn) * .46)) scaleX(.15); }
+      12%  { opacity: 1; }
+      65%  { opacity: 1; }
+      100% { opacity: 0; transform: rotate(var(--a)) translateX(min(calc(var(--orn) * 1.15), calc(50cqw - var(--orn) * .38))) scaleX(1); }
+    }
+    @media (prefers-reduced-motion: reduce) { .rays i { animation: none; } }
+    .pic .initials { font-size: calc(var(--orn) * .33) !important; }
+    .crown { position: absolute; top: -36%; left: 50%; transform: translateX(-50%) scale(.6); width: 19%; height: 19%; opacity: 0; transition: opacity .6s, transform .6s; z-index: 3;
+      background: radial-gradient(circle at 40% 35%, #fff6c9, #f2c94c 45%, #c99712); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+      filter: drop-shadow(0 0 2vh #ffd86b); }
+    .panel.leader .crown { opacity: 1; transform: translateX(-50%) scale(1); animation: glint 3s ease-in-out infinite; }
+    @keyframes glint { 50% { filter: drop-shadow(0 0 4vh #ffe9a3); } }
+    .tname { font-family: var(--festive); font-size: calc(min(6.05cqh, 10.3cqw, 8vh) * var(--gs)); text-wrap: balance; max-width: 100%; font-weight: 700; text-align: center; line-height: 1.05; position: relative; }
+    .ttotal { font-size: calc(min(11cqh, 19cqw, 13vh) * var(--gs)); font-weight: 900; letter-spacing: -.03em; line-height: 1; position: relative; text-shadow: 0 .6vh 3vh rgba(0,0,0,.45); }
+    .tcount { font-size: calc(max(12px, min(2.8cqh, 5cqw)) * 1.2 * var(--gs)); opacity: .65; font-weight: 600; position: relative; }
+    .bump { position: absolute; top: 9%; z-index: 5; left: 50%; transform: translateX(-50%); font-size: 6vh; font-weight: 900; color: #fff;
+      background: var(--c); padding: .6vh 2.2vh; border-radius: 999px; animation: bump calc(2.4s * var(--k, 1)) ease-out forwards, bumpBlink calc(.4s * var(--k, 1)) step-end infinite; pointer-events: none; }
+    @keyframes bumpBlink { 0% { background: #c8102e; } 50% { background: #1e8a3c; } }
+    .bump { text-align: center; }
+    .bump .from { display: block; font-size: .42em; font-weight: 700; letter-spacing: 0; text-align: center; max-width: 88cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: -.1em auto .15em; }
+    @keyframes bump { 0% { opacity: 0; transform: translate(-50%, 2vh) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+      75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -6vh); } }
+
+    .grand { display: flex; align-items: center; justify-content: center; gap: 3vh; padding: 1.4vh 0 1.8vh; position: relative; z-index: 2; flex: none;
+      background: linear-gradient(180deg, #b3122e, #7d0c20) !important; border-top: .6vh solid var(--gold) !important;
+      background: rgba(255,255,255,.04); border-top: 1px solid rgba(255,255,255,.08); }
+    .grand .lbl { font-family: var(--festive); font-size: 4.6vh; font-weight: 700; color: #f6dc8f; }
+    .grand .val { font-size: 6.6vh; font-weight: 900; letter-spacing: -.02em; }
+    .live { position: fixed; right: 1.4vw; bottom: 13vh; font-size: 1.8vh; opacity: .5; display: flex; align-items: center; gap: .6vh; }
+    .live i { width: 1.2vh; height: 1.2vh; border-radius: 50%; background: #22c55e; display: inline-block; animation: pulse 2s infinite; }
+    .live.stale i { background: #f97316; animation: none; }
+    @keyframes pulse { 50% { opacity: .3; } }
+    /* hidden way home: invisible until the mouse is over the corner */
+    .homex { position: fixed; right: 0; bottom: 0; z-index: 20; width: 9vh; height: 9vh; min-width: 56px; min-height: 56px;
+      display: flex; align-items: center; justify-content: center; text-decoration: none; opacity: 0; transition: opacity .2s; }
+    .homex span { width: 5vh; height: 5vh; min-width: 36px; min-height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.6); color: #fff; font-size: max(18px, 2.6vh); font-weight: 700; line-height: 1; }
+    .homex:hover, .homex:focus-visible { opacity: 1; }
+    .homex:hover span { background: rgba(0,0,0,.7); border-color: #fff; }
+    .msg { margin: auto; font-size: 4vh; opacity: .7; }
+    /* ── Big-gift comedy: winner cheers, rivals are shocked, then do a random bit ── */
+    .say { position: absolute; top: 5.5vh; left: calc(50% + var(--orn) * .32); z-index: 6; width: max-content; max-width: calc(50cqw - var(--orn) * .32 + 2cqw); padding: 1.75vh 3vh;
+      background: #fff; color: var(--pine); border-radius: 3.2vh; font-weight: 900; font-size: min(4.6vh, 6.75cqw); line-height: 1.1; text-wrap: balance;
+      box-shadow: 0 1vh 3vh rgba(0,0,0,.45); transform-origin: 0 100%; animation: sayIn calc(.35s * var(--k, 1)) cubic-bezier(.3,1.7,.5,1) both; }
+    .say::after { content: ""; position: absolute; left: 1.6vh; bottom: -1.5vh; border: .9vh solid transparent; border-top: 1.4vh solid #fff; border-left: 1.4vh solid #fff; }
+    .say.win { background: var(--gold); color: #3b2a05; font-size: min(5.4vh, 7.4cqw); }
+    .say.win::after { border-top-color: var(--gold); border-left-color: var(--gold); }
+    .say.left { left: auto; right: calc(50% + var(--orn) * .32); transform-origin: 100% 100%; }
+    .say.left::after { left: auto; right: 1.6vh; border-left-color: transparent; border-right: 1.4vh solid #fff; }
+    .say.joke { left: 0; right: 0; margin: 0 auto; width: max-content; max-width: 86cqw; white-space: normal; text-align: center;
+      font-size: min(4.05vh, 6.2cqw); line-height: 1.2; transform-origin: 50% 100%; background: #fffaf0; }
+    .say.joke::after { left: 50%; margin-left: -.9vh; border-top-color: #fffaf0; border-left-color: transparent; border-right: 1.4vh solid transparent; }
+    .say.joke.replier { background: #e9f3ff; color: #123a63; }
+    .say.joke.replier::after { border-top-color: #e9f3ff; }
+    .say.joke.react { background: #fff; font-size: min(3.8vh, 5.7cqw); }
+    .say.joke.react::after { border-top-color: #fff; }
+    .say.out { animation: sayOut calc(.3s * var(--k, 1)) ease-in both; }
+    @keyframes sayIn { from { opacity: 0; transform: scale(.3) rotate(-8deg); } to { opacity: 1; transform: none; } }
+    @keyframes sayOut { to { opacity: 0; transform: scale(.6) translateY(-2vh); } }
+
+    .face.shock { z-index: 3; }
+    .face.shock .calm { opacity: 0; }
+    .face.shock .wow { opacity: 1; animation: jolt calc(1s * var(--k, 1)) ease-out both; }
+    @keyframes jolt { 0% { transform: scale(1); } 14% { transform: scale(1.22) translateY(-10%); }
+      28%,48%,68% { transform: scale(1.12) translateX(-4%); } 38%,58%,78% { transform: scale(1.12) translateX(4%); } 100% { transform: scale(1.08); } }
+
+    /* jealous: side-eye toward the winner, green glow */
+    .pic.bit-jealous { box-shadow: 0 0 0 .8vh #7ddc6f, 0 0 9vh #57c84a !important; }
+    .pic.bit-jealous .face .calm { opacity: 0; }
+    .pic.bit-jealous .face .envy { opacity: 1; animation: sideEye calc(2.8s * var(--k, 1)) ease-in-out both; }
+    @keyframes sideEye { 0% { transform: scaleX(var(--flip)) translateX(0); } 20%,80% { transform: scaleX(var(--flip)) translateX(6%) rotate(-5deg); }
+      45% { transform: scaleX(var(--flip)) translateX(9%) rotate(-7deg) scaleY(.94); } 100% { transform: scaleX(var(--flip)); } }
+
+    /* plead: hop toward the audience, begging */
+    .pic.bit-plead .face .calm { opacity: 0; }
+    .pic.bit-plead .face .wow { opacity: 1; animation: beg calc(.45s * var(--k, 1)) ease-in-out infinite alternate; }
+    .pic.bit-plead .face.f1 .wow { animation-delay: calc(.22s * var(--k, 1)); }
+    @keyframes beg { from { transform: scale(1.05) translateY(0) rotate(-6deg); } to { transform: scale(1.22) translateY(-16%) rotate(6deg); } }
+
+    /* sulk: droop + personal rain cloud */
+    .pic.bit-sulk .face img { transition: transform calc(.8s * var(--k, 1)), filter calc(.8s * var(--k, 1)); }
+    .pic.bit-sulk .face .calm { transform: translateY(10%) rotate(-10deg) scale(.9); filter: grayscale(.6) brightness(.8); }
+    .pic.bit-sulk .face.f1 .calm { transform: translateY(12%) rotate(10deg) scale(.9); }
+    .cloud { position: absolute; left: 50%; top: -10vh; width: 20vh; height: 7vh; transform: translateX(-50%); z-index: 4; animation: sayIn calc(.4s * var(--k, 1)) both; }
+    .cloud::before { content: ""; position: absolute; inset: 0; border-radius: 4vh;
+      background: radial-gradient(circle at 30% 45%, #9aa3ad 0 2.6vh, transparent 2.7vh), radial-gradient(circle at 58% 35%, #8b949e 0 3.4vh, transparent 3.5vh),
+        radial-gradient(circle at 78% 55%, #9aa3ad 0 2.4vh, transparent 2.5vh), linear-gradient(#8f98a3, #8f98a3) 15% 70% / 75% 2.8vh no-repeat; }
+    .cloud i { position: absolute; top: 6vh; width: .45vh; height: 1.8vh; border-radius: .3vh; background: #8fc8ff; animation: rain calc(.7s * var(--k, 1)) linear infinite; }
+    @keyframes rain { from { transform: translateY(0); opacity: 1; } to { transform: translateY(14vh); opacity: 0; } }
+
+    /* faint: one keels over, the other panics */
+    .pic.bit-faint .face.f0 .calm { opacity: 0; }
+    .pic.bit-faint .face.f0 .wow { opacity: 1; animation: faint calc(2.6s * var(--k, 1)) ease-in both; transform-origin: 50% 100%; }
+    .pic.bit-faint .face.f1 .calm { opacity: 0; }
+    .pic.bit-faint .face.f1 .wow { opacity: 1; animation: jolt calc(1s * var(--k, 1)) calc(.6s * var(--k, 1)) ease-out 2 both; }
+    @keyframes faint { 0% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 45% { transform: rotate(6deg) scale(1.05); }
+      75%,100% { transform: rotate(-82deg) translate(-10%, 18%) scale(.95); } }
+
+  
+    /* auction countdown header, and the confetti thrown when the auction resumes */
+    .clockbar { position: relative; z-index: 9; flex: none; display: flex; align-items: center; justify-content: center; gap: 2.4vh; flex-wrap: wrap;
+      padding: .5vh 2vh; background: linear-gradient(180deg, #b3122e, #7d0c20); border-bottom: .5vh solid var(--gold); }
+    .clockbar .lbl { font-family: var(--festive); font-size: 4vh; font-weight: 700; color: #f6dc8f; }
+    .clockbar .time { font-size: 6vh; font-weight: 900; line-height: 1.1; }
+    .clockbar .note { font-size: 2.8vh; font-weight: 900; background: var(--gold); color: var(--pine); border-radius: 999px; padding: .5vh 2vh; transition: opacity 1s; }
+    .clockbar .note.fade { opacity: 0; }
+    .clockbar.hurry .time { animation: hurry 1s ease-in-out infinite; }
+    @keyframes hurry { 50% { color: #ffd86b; transform: scale(1.12); } }
+    #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; }
+
+    /* ── "6-7": every team does the hand dance and the background flashes red/green ──
+       The flash never runs faster than the +$ pill at default speed (2.5 a second), however short the animations are set. */
+    body.six7 { animation: six7bg calc(.4s * max(1, var(--k, 1))) step-end infinite; }
+    @keyframes six7bg { 0% { background-image: radial-gradient(ellipse at 50% -10%, #e0243f 0%, #8a0f24 42%, #2c040b 100%); }
+      50% { background-image: radial-gradient(ellipse at 50% -10%, #27a65a 0%, #11602f 42%, #04200f 100%); } }
+    .hand67 { position: absolute; z-index: 5; bottom: 20%; width: 46%; pointer-events: none; filter: drop-shadow(0 .6vh 1vh rgba(0,0,0,.5));
+      animation: hand67 calc(.6s * var(--k, 1)) ease-in-out infinite alternate; }
+    .hand67 svg { display: block; width: 100%; }
+    .hand67.l { left: -28%; }
+    .hand67.r { right: -28%; animation-direction: alternate-reverse; }
+    .hand67.r svg { transform: scaleX(-1); }
+    @keyframes hand67 { from { transform: translateY(-45%) rotate(7deg); } to { transform: translateY(45%) rotate(-7deg); } }
+    body.six7 .face { animation: face67 calc(.6s * var(--k, 1)) ease-in-out infinite alternate; }
+    body.six7 .face.f1, body.six7 .face.f3 { animation-direction: alternate-reverse; }
+    @keyframes face67 { from { transform: translateY(-7%) rotate(-5deg); } to { transform: translateY(7%) rotate(5deg); } }
+    @media (prefers-reduced-motion: reduce) { body.six7, body.six7 .face, .hand67 { animation: none !important; } }
+
+    /* ── Banners (lead change, milestones, winner): one at a time on the Grand Total bar, so they never cover
+       totals, +$ pop-ups or bubbles. On the triple-wide screen they show twice, in the empty left and right thirds of the bar. ── */
+    .banner { position: fixed; left: 50%; bottom: .8vh; transform: translateX(-50%); z-index: 16; width: max-content; max-width: 94vw; text-align: center;
+      font-family: var(--festive); font-weight: 700; font-size: min(6vh, 5.5vw); line-height: 1.15; padding: 1vh 4vh; border-radius: 999px;
+      background: linear-gradient(180deg, #f6dc8f, #d4a537); color: #3b2a05; border: .6vh solid #fff; box-shadow: 0 1.5vh 5vh rgba(0,0,0,.55);
+      animation: bannerIn .6s cubic-bezier(.3,1.6,.5,1) both; }
+    .banner.twin { display: none; }
+    @media (min-aspect-ratio: 3/1) { .banner { left: 83.333%; max-width: 28vw; } .banner.twin { display: block; left: 16.667%; } }
+    .banner.out { animation: bannerOut .5s ease-in both; }
+    @keyframes bannerIn { from { opacity: 0; transform: translateX(-50%) scale(.3); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+    @keyframes bannerOut { to { opacity: 0; transform: translateX(-50%) translateY(-4vh) scale(.8); } }
+    /* goal meter beside the grand total */
+    .goal { display: flex; align-items: center; gap: 1.6vh; }
+    .goal .track { width: 22vw; height: 3.2vh; border-radius: 999px; background: rgba(0,0,0,.4); border: .35vh solid #f6dc8f; overflow: hidden; }
+    .goal .fill { height: 100%; width: 0; background: linear-gradient(90deg, #2ee59d, #ffd166); transition: width 1.2s ease-out; }
+    .goal .txt { font-size: 2.6vh; font-weight: 800; color: #f6dc8f; white-space: nowrap; }
+    /* Santa hats ($12.25) */
+    .hat { position: absolute; z-index: 4; left: -6%; top: -27%; width: 82%; transform: rotate(-14deg); pointer-events: none;
+      filter: drop-shadow(0 .5vh .8vh rgba(0,0,0,.4)); animation: hatDrop .7s cubic-bezier(.3,1.6,.5,1) both; }
+    @keyframes hatDrop { from { opacity: 0; transform: translateY(-120%) rotate(30deg); } to { opacity: 1; transform: rotate(-14deg); } }
+    #snow.hard { z-index: 12; }
+    /* winner finale */
+    .champ-crown { position: absolute; z-index: 6; left: 24%; top: -37%; width: 52%; filter: drop-shadow(0 0 2vh #ffd86b);
+      animation: crownDrop 1s cubic-bezier(.3,1.5,.5,1) both; pointer-events: none; }
+    @keyframes crownDrop { from { opacity: 0; transform: translateY(-200%) rotate(-25deg) scale(2); } to { opacity: 1; transform: none; } }
+    .panel.champ .crown { visibility: hidden; }
+    #drum { position: fixed; inset: 0; z-index: 14; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6);
+      font-family: var(--festive); font-weight: 700; font-size: min(14vh, 9vw); color: #f6dc8f; text-align: center; }
+    #drum span { animation: drumPulse .35s ease-in-out infinite alternate; }
+    @keyframes drumPulse { to { transform: scale(1.07); } }
+    #bigtotal { position: fixed; left: 50%; top: 52%; transform: translate(-50%, -50%); z-index: 14; text-align: center; white-space: nowrap;
+      background: rgba(125,12,32,.94); border: .8vh solid var(--gold); border-radius: 5vh; padding: 3vh 9vh 4vh; box-shadow: 0 3vh 10vh rgba(0,0,0,.65);
+      transition: opacity 1s; animation: bigIn .6s cubic-bezier(.3,1.7,.5,1); }
+    @keyframes bigIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.3); } }
+    #bigtotal .l { font-family: var(--festive); font-size: min(8vh, 6vw); font-weight: 700; color: #f6dc8f; }
+    #bigtotal .v { font-size: min(24vh, 17vw); font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+    /* Santa heist: a pastor in a Santa suit, positioned and moved by santaHeist() */
+    .santa { position: fixed; left: 0; top: 0; z-index: 17; pointer-events: none; width: calc(var(--h) * 1.3); height: calc(var(--h) * 2); }
+    .santa .bob { position: absolute; inset: 0; filter: drop-shadow(0 1vh 1.6vh rgba(0,0,0,.5)); }
+    .santa .suit { position: absolute; left: 0; top: calc(var(--h) * .86); width: 100%; height: calc(var(--h) * 1.14); }
+    .santa .head { position: absolute; left: calc(var(--h) * .15); top: 0; width: var(--h); height: var(--h); border-radius: 50%; object-fit: cover;
+      border: .45vh solid #fff; background: var(--c); display: flex; align-items: center; justify-content: center; font-size: calc(var(--h) * .4); font-weight: 800; }
+    .santa .cap { position: absolute; left: calc(var(--h) * .23); top: calc(var(--h) * -.52); width: calc(var(--h) * .86); }
+    .santa .sack { position: absolute; left: calc(var(--h) * -.45); bottom: 0; width: calc(var(--h) * .9); transform-origin: 50% 40%;
+      transition: transform calc(.5s * var(--k, 1)) cubic-bezier(.3,1.4,.5,1); }
+    .santa .sack .loot { opacity: 0; }
+    .santa.loaded .sack { transform: scale(1.22); }
+    .santa.loaded .sack .loot { opacity: 1; }
+    .santa.dump .sack { transform: translate(calc(var(--h) * -.58), calc(var(--h) * -.55)) rotate(-130deg) scale(1.1); }
+    .cash { position: fixed; left: 0; top: 0; z-index: 18; pointer-events: none; font-weight: 900; font-size: 4.4vh; color: #0f5b2a; background: #bdf0c4;
+      border: .4vh solid #1e8a3c; border-radius: 1vh; padding: .2vh 1.6vh; box-shadow: 0 .6vh 1.6vh rgba(0,0,0,.4); }
+    /* Grinch and Rudolph, positioned and moved by their acts */
+    .grinch, .rudolph { position: fixed; left: 0; top: 0; z-index: 17; pointer-events: none; }
+    .grinch { width: calc(var(--h) * .8); height: var(--h); }
+    .rudolph { width: calc(var(--h) * 1.2); height: var(--h); }
+    .grinch svg, .rudolph svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1vh 1.6vh rgba(0,0,0,.5)); }
+    .grinch .bob { width: 100%; height: 100%; transform-origin: 50% 100%; }
+    .grinch.squat .bob { animation: strain calc(.16s * var(--k, 1)) linear infinite alternate; }
+    @keyframes strain { from { transform: scaleX(var(--face)) scaleY(.88) rotate(-2deg); } to { transform: scaleX(var(--face)) scaleY(.84) rotate(2deg); } }
+    .grinch .line { position: absolute; left: 50%; bottom: 102%; transform: translateX(-50%); white-space: nowrap; background: #fff; color: var(--pine);
+      font-weight: 900; font-size: 4vh; padding: .8vh 2vh; border-radius: 2.4vh; box-shadow: 0 .8vh 2vh rgba(0,0,0,.4); }
+    .grinch .line:empty { display: none; }
+    .rudolph .bob { width: 100%; height: 100%; animation: gallop calc(.3s * var(--k, 1)) ease-in-out infinite alternate; }
+    @keyframes gallop { from { transform: translateY(-3%) rotate(-3deg); } to { transform: translateY(3%) rotate(3deg); } }
+    .rudolph .nose { animation: glow .5s ease-in-out infinite alternate; }
+    @keyframes glow { from { filter: drop-shadow(0 0 .4vh #ff3b3b); } to { filter: drop-shadow(0 0 2.6vh #ff3b3b); } }
+    .rudolph.dropped .load { visibility: hidden; }
+    .drop { position: fixed; left: 0; top: 0; z-index: 18; pointer-events: none; }
+    /* money plane and A-10 strike */
+    .plane, .strike, .jet, .bill, .boom, .tracer, .brrt { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 17; }
+    .plane { width: calc(var(--h) * 2); height: var(--h); }
+    .strike { width: calc(var(--h) * .6); height: var(--h); }
+    .jet { width: calc(var(--h) * 2.7); height: var(--h); }
+    .plane svg, .strike svg, .jet svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1vh 1.6vh rgba(0,0,0,.5)); }
+    .strike .bob { width: 100%; height: 100%; transform-origin: 50% 100%; animation: sneak calc(.34s * var(--k, 1)) ease-in-out infinite alternate; }
+    @keyframes sneak { from { transform: scaleX(var(--face)) rotate(-4deg) translateY(0); } to { transform: scaleX(var(--face)) rotate(5deg) translateY(-4%); } }
+    .bill { width: calc(var(--h) * 2.2); height: var(--h); display: flex; align-items: center; justify-content: center; font-size: calc(var(--h) * .36); font-weight: 900; color: #0f5b2a;
+      border: calc(var(--h) * .04) double #1e8a3c; border-radius: 1vh; box-shadow: 0 1.5vh 4vh rgba(0,0,0,.5);
+      background: radial-gradient(circle at 50% 50%, #eafbe9 0 24%, transparent 25%), linear-gradient(90deg, transparent 49.4%, rgba(0,0,0,.12) 50%, transparent 50.6%),
+        linear-gradient(transparent 49%, rgba(0,0,0,.12) 50%, transparent 51%), #bdf0c4; }
+    .bill::before, .bill::after { content: "$"; position: absolute; top: 6%; left: 5%; font-size: .55em; }
+    .bill::after { top: auto; left: auto; bottom: 6%; right: 5%; }
+    .boom { width: calc(var(--h) * 1.8); height: calc(var(--h) * 1.8); border-radius: 50%; z-index: 18;
+      background: radial-gradient(circle, #fff 0 12%, #ffe066 26%, #ff8c1a 44%, rgba(200,30,20,.75) 56%, rgba(60,60,60,.55) 66%, transparent 72%); }
+    .tracer { width: 5vh; height: .7vh; border-radius: 1vh; background: linear-gradient(90deg, transparent, #ffd24d, #fff); box-shadow: 0 0 1.2vh #ffb020; }
+    .brrt { z-index: 18; font-family: var(--festive); font-weight: 700; font-size: 8vh; color: #ffe066; text-shadow: 0 .4vh 0 #7d0c20, 0 0 2vh rgba(0,0,0,.7); white-space: nowrap; }
+    /* snowball fight */
+    .ball, .splat { border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, #fff 0 45%, #dcebf7 70%, #a9c6de); }
+    .ball { position: fixed; left: 0; top: 0; z-index: 18; width: 4.6vh; height: 4.6vh; box-shadow: 0 .6vh 1.4vh rgba(0,0,0,.35); }
+    .splat { position: absolute; z-index: 6; aspect-ratio: 1; transform: translate(-50%, -50%); transition: opacity 1s, translate 1s;
+      clip-path: polygon(50% 0, 62% 18%, 85% 10%, 82% 34%, 100% 48%, 80% 60%, 90% 84%, 64% 80%, 52% 100%, 38% 80%, 14% 90%, 20% 64%, 0 52%, 18% 38%, 10% 14%, 36% 20%); }
+    .splat.melt { opacity: 0; translate: 0 40%; }
+    /* special amounts in the footer. Regular screens: half on each side of the Grand Total, in two rows.
+       Triple-wide: the whole list, on one row, in both the left and right thirds. */
+    .menu { display: none; grid-template-columns: repeat(2, max-content); gap: .8vh 1.2vh; justify-content: center; flex: none; }
+    .menu.l .b, .menu.r .a { display: none; }
+    @media (min-width: 1000px) { .menu:not([hidden]) { display: grid; } .grand .goal .track { width: 12vw; } }
+    @media (min-aspect-ratio: 3/1) {
+      .menu { position: absolute; top: 50%; transform: translate(-50%, -50%); grid-template-columns: none; grid-auto-flow: column; gap: 1.5vh; }
+      .menu.l { left: 16.667%; } .menu.r { left: 83.333%; }
+      .menu.l .b, .menu.r .a { display: flex; }
+      .grand .goal .track { width: 22vw; }
+    }
+    .menu span { display: flex; align-items: center; justify-content: space-between; gap: 1vh; height: 4.7vh; padding: 0 .8vh 0 1.8vh; border-radius: 999px;
+      background: rgba(0,0,0,.3); border: .25vh solid rgba(246,220,143,.55); font-weight: 900; font-size: 2.9vh; color: #f6dc8f; white-space: nowrap; }
+    .menu i { width: 5.4vh; height: 3.8vh; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 3vh; opacity: .45; }
+    .menu i.got { opacity: 1; animation: sayIn .5s cubic-bezier(.3,1.7,.5,1) both; }
+    .menu i svg { width: 100%; height: 100%; overflow: hidden; }   /* each picture stays inside its own pill */
+    /* night recap */
+    #recap { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5vh; padding: 3vh 3vw;
+      background: radial-gradient(ellipse at 50% -10%, #1d6a4f 0%, #0c3326 42%, #051510 100%); text-align: center; }
+    #recap h1 { margin: 0; font-family: var(--festive); font-size: min(9vh, 7vw); color: #f6dc8f; line-height: 1; }
+    #recap .grandline { font-size: min(11vh, 9vw); font-weight: 900; line-height: 1; }
+    #recap .ranks, #recap .facts { display: flex; justify-content: center; align-items: stretch; gap: 2vw; flex-wrap: wrap; max-width: 100%; }
+    #recap .card67 { min-width: min(26vw, 52vh); max-width: 40vw; padding: 2vh 2vw; border-radius: 3vh; background: rgba(255,255,255,.08); border: .4vh solid rgba(212,165,55,.45); }
+    #recap .ranks .card67 { border-top: 1.4vh solid var(--c); }
+    #recap .ranks .first { background: rgba(212,165,55,.22); border-color: var(--gold); }
+    #recap .k { font-size: 2.8vh; font-weight: 800; opacity: .75; text-transform: uppercase; letter-spacing: .05em; }
+    #recap .n { font-family: var(--festive); font-size: 5vh; font-weight: 700; line-height: 1.1; }
+    #recap .v { font-size: 7vh; font-weight: 900; line-height: 1.15; }
+    #recap .s { font-size: 2.6vh; opacity: .8; }
+    #soundBtn { position: fixed; left: 1.2vw; bottom: 13vh; z-index: 21; border: 2px solid var(--gold); background: rgba(0,0,0,.65); color: #fff;
+      border-radius: 999px; padding: 10px 18px; min-height: 46px; font-weight: 800; font-size: 16px; }
+
+    /* test controls */
+    .testbar { position: relative; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px;
+      background: rgba(4,20,14,.92); border-bottom: 2px solid var(--gold); }
+    .testbar .tt { font-family: var(--festive); font-size: 24px; color: #f6dc8f; margin-right: auto; }
+    .testbar .tag { font-size: 12px; font-weight: 800; letter-spacing: .08em; background: var(--gold); color: var(--pine); border-radius: 6px; padding: 3px 8px; }
+    .testbar button { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff; border-radius: 10px; padding: 8px 14px;
+      font-size: 15px; font-weight: 700; min-height: 42px; }
+    .testbar button.on { background: var(--accent); border-color: var(--gold); }
+    .testbar button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+  <canvas id="snow"></canvas>
+  <div class="testbar" id="testbar" hidden>
+    <span class="tag">TEST MODE</span>
+    <span class="tt" id="ttitle"></span>
+    <button id="sim" type="button">▶ Simulate gifts</button>
+    <button id="big" type="button">+ Big gift</button>
+    <button id="santa" type="button" hidden>+ Santa gift</button>
+    <button id="grinch" type="button" hidden>+ Grinch gift</button>
+    <button id="rudolph" type="button" hidden>+ Rudolph gift</button>
+    <button id="plane" type="button" hidden>+ Plane gift</button>
+    <button id="strike" type="button" hidden>+ A-10 gift</button>
+    <button id="fightBtn" type="button" hidden>❄ Snowball fight</button>
+    <button id="clear" type="button">Clear test gifts</button>
+  </div>
+  <div class="clockbar" id="clockbar" hidden>
+    <span class="lbl" id="clockLbl">Time left</span>
+    <span class="time num" id="clockTime"></span>
+    <span class="note" id="clockNote" hidden>🎉 We’re back! The auction has resumed</span>
+  </div>
+  <div class="stage">
+    <div class="lights" id="lights"></div>
+    <div id="panels" class="panels"><div class="msg">Loading…</div></div>
+    <div class="grand"><div class="menu l" hidden></div><span class="lbl">Grand Total</span><span id="grand" class="val num">$0</span>
+      <div class="goal" id="goal" hidden><div class="track"><div class="fill" id="goalFill"></div></div><span class="txt num" id="goalTxt"></span></div><div class="menu r" hidden></div></div>
+  </div>
+  <div id="recap" hidden></div>
+  <button id="soundBtn" type="button" hidden>🔈 Click to turn on sound</button>
+  <div id="live" class="live stale"><i></i><span>Connecting…</span></div>
+  <a href="/" class="homex" title="Back to main page" aria-label="Back to main page"><span>✕</span></a>
+
+<script src="/common.js"></script>
+<script>
+    const POLL_MS = 10000;   // safety-net poll; live updates arrive instantly over the event stream
+    // Animation speed: Admin's "Animation duration" (seconds) ÷ the original 2.5s. Scales CSS (--k) and JS timers.
+    window.ANIM_K = 1;
+    // special gift animations: a gift of exactly `amount` gets that act (set in Admin; amount 0 here = switched off)
+    const ACTS = { santa: { amount: 20, secs: 22 }, grinch: { amount: 13, secs: 14 }, rudolph: { amount: 24, secs: 16 }, plane: { amount: 11, secs: 12 }, strike: { amount: 110, secs: 14 } };
+    // effects that play along with a normal celebration; for sixSeven the amount is digits to look for
+    const FX = { snow: { amount: 25, secs: 20 }, hats: { amount: 12.25, secs: 20 }, sixSeven: { amount: 67, secs: 8 } };
+    let BIG_GIFT = 500;            // gifts this size or larger get the big celebration (set in Admin)
+    const seenGifts = new Set();   // donation ids already queued or shown
+    let giftsPrimed = false;       // false until the first load (gifts already there aren't celebrated)
+    let signature = '';
+    const shown = {};  // recipient key -> currently displayed total
+    let grandShown = 0;
+
+    // laser streaks for the leader: random angles, staggered start, slightly different speeds
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const streaks = () => Array.from({ length: 16 }, () =>
+      `<i style="--a:${rnd(0, 360).toFixed(0)}deg;--d:${rnd(0, 2.6).toFixed(2)}s;--t:${rnd(1.5, 2.4).toFixed(2)}s"></i>`).join('');
+    // every time a streak finishes, the next shot leaves from a new spot on the ornament
+    $('#panels').addEventListener('animationiteration', e => {
+      if (e.target.parentElement && e.target.parentElement.classList.contains('rays')) e.target.style.setProperty('--a', rnd(0, 360).toFixed(0) + 'deg');
+    });
+    function build(data) {
+      stopAct(); stopFight();   // the panels they were working between are about to be replaced
+      const host = $('#panels');
+      host.style.setProperty('--n', Math.max(data.recipients.length, 1));
+      host.innerHTML = data.recipients.length ? data.recipients.map((t, i) => `
+        <section class="panel" data-key="${esc(t.key)}" style="--c:${teamColor(t, i)}">
+          <div class="pic"><span class="rays">${streaks()}</span><span class="crown"></span>${facesHtml(t, i, '12vh')}</div>
+          <div class="tname">${esc(t.name)}</div>
+          <div class="ttotal num">${moneyWhole(shown[t.key] || 0)}</div>
+          <div class="tcount num"></div>
+        </section>`).join('') : '<div class="msg">Add pastors on the Admin page</div>';
+      requestAnimationFrame(fitGroups);   // after the totals and counts are painted
+    }
+
+    /* Admin's group size. Above 100% it stops growing where the fullest panel would overflow; all panels share one size. */
+    let groupScale = 1;
+    function fitGroups() {
+      const host = $('#panels'), panels = [...host.querySelectorAll('.panel')];
+      let s = groupScale;
+      host.style.setProperty('--gs', s);
+      for (let pass = 0; pass < 5 && s > 1 && panels.length; pass++) {
+        let r = 1;
+        for (const p of panels) {
+          const cs = getComputedStyle(p), parts = [...p.querySelectorAll(':scope > .pic, :scope > .tname, :scope > .ttotal, :scope > .tcount')];
+          const first = parts[0], last = parts[parts.length - 1];
+          const needH = last.offsetTop + last.offsetHeight - first.offsetTop + parseFloat(getComputedStyle(first).marginTop);
+          const roomH = p.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+          const needW = Math.max(...parts.map(e => e.offsetWidth));
+          const roomW = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          r = Math.min(r, roomH / needH, roomW / needW);
+        }
+        if (r >= 1) break;
+        s = Math.max(1, s * r * .995);
+        host.style.setProperty('--gs', s);
+      }
+    }
+    new ResizeObserver(fitGroups).observe($('#panels'));
+    document.fonts.ready.then(fitGroups);
+
+    function animate(el, from, to, done, ms) {
+      const run = el._run = (el._run || 0) + 1;   // a newer count-up on the same number takes over
+      const start = performance.now(), dur = ms || 1400 * ANIM_K;
+      function step(now) {
+        if (el._run !== run) return;
+        const p = Math.min((now - start) / dur, 1), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = moneyWhole(from + (to - from) * e);
+        if (p < 1) requestAnimationFrame(step); else if (done) done();
+      }
+      requestAnimationFrame(step);
+    }
+
+
+    /* ── Sound effects: synthesized here, so there are no files to load. Browsers keep a page silent until someone
+       clicks it (or it was started with autoplay allowed), hence the "turn on sound" button. ── */
+    let soundOn = false, ac = null;
+    function audio() {
+      if (!ac && window.AudioContext) { ac = new AudioContext(); ac.onstatechange = soundButton; }
+      return ac;
+    }
+    function soundButton() { $('#soundBtn').hidden = !soundOn || !audio() || audio().state === 'running'; }
+    function unlockSound() { if (soundOn && audio()) audio().resume().then(soundButton).catch(() => {}); }
+    document.addEventListener('pointerdown', unlockSound);
+    document.addEventListener('keydown', unlockSound);
+    function tone(freq, at, dur, type = 'sine', vol = .3) {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
+    }
+    function noise(at, dur, vol, freq) {
+      const n = Math.ceil(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = buf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+      s.connect(f).connect(g).connect(ac.destination); s.start(ac.currentTime + at);
+    }
+    /* The A-10's gun, as samples: the strikes crack first (the rounds outrun the sound), then the "BRRRRT" for `sec`
+       seconds, which stops dead with no echo. Tuned to measurements of a recording: the pitch sweeps up to 116 Hz as
+       the barrels spin up, GUN_DB is the strength of each multiple of half that pitch, and filtered noise adds the rasp. */
+    const GUN_DB = [-17, 0, -26, -17, -34, -17, -31, -25, -34, -30, -37, -34, -38, -37, -46, -40, -44, -46, -42, -44,
+      -42, -46, -45, -45, -44, -51, -50, -46, -50, -50, -48, -51, -54, -55, -50, -54, -53, -53, -53, -65];
+    const SPIN = [[0, 63], [.05, 73], [.1, 91], [.15, 104], [.2, 110], [.25, 114], [.3, 116], [99, 116]];   // [seconds, Hz]
+    function gau8(rate, sec) {
+      const GUN = .22, first = Math.floor(rate * GUN), n = Math.ceil(rate * (GUN + sec + .12));
+      const out = new Float32Array(n), gun = new Float32Array(n - first);
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, white = () => rnd() * 2 - 1;
+      const k1 = 1 - (1 - .035) ** (44100 / rate), k2 = 1 - (1 - .2) ** (44100 / rate);   // same tone at any sample rate
+      const amp = GUN_DB.map((db, k) => 10 ** ((db + 9 * Math.min(1, k / 12)) / 20));
+      let ph = 0, lp1 = 0, lp2 = 0, am = 1, amTo = 1, last = 0;
+      for (let i = 0; i < gun.length; i++) {
+        const t = i / rate;
+        let s = 0; while (SPIN[s + 1][0] <= t) s++;
+        const [t0, f0] = SPIN[s], [t1, f1] = SPIN[s + 1];
+        ph += (f0 + (f1 - f0) * (t - t0) / (t1 - t0)) / 2 / rate;
+        const cycle = Math.floor(ph * 2);
+        if (cycle !== last) { last = cycle; amTo = 1 + white() * .3; }   // no two shots quite alike
+        am += (amTo - am) * .02;
+        let tone = 0;
+        for (let k = 0; k < amp.length; k++) tone += amp[k] * Math.sin(2 * Math.PI * (k + 1) * ph + k * 2.4);
+        lp1 += k1 * (white() - lp1);
+        lp2 += k2 * (lp1 - lp2);
+        const shot = .55 + .45 * Math.max(0, Math.cos(4 * Math.PI * ph)) ** 3;
+        const env = Math.min(1, t / .02, Math.max(0, (sec + .08 - t) / .09));
+        gun[i] = Math.tanh((tone * am + lp2 * shot * 4) * 2) * env;
+      }
+      const peak = gun.reduce((a, x) => Math.max(a, Math.abs(x)), 0) || 1;
+      for (let i = 0; i < gun.length; i++) out[first + i] = gun[i] / peak * .89;
+      for (let k = 0; k < 26; k++) {   // rounds hitting the ground, over before the gun is heard
+        const at = Math.floor(rate * rnd() * (GUN - .05)), len = Math.floor(rate * (.012 + rnd() * .03)), v = .1 + rnd() * .22;
+        let prev = 0;
+        for (let i = 0; i < len; i++) { const w = white(); out[at + i] += (w - prev) * v * (1 - i / len) ** 3; prev = w; }
+      }
+      return out.map(x => Math.max(-.95, Math.min(.95, x)));
+    }
+    const SOUNDS = {
+      chime: () => { tone(988, 0, .5, 'sine', .25); tone(1319, .12, .8, 'sine', .25); },
+      fanfare: () => [[523, 0, .2], [659, .16, .2], [784, .32, .2], [1047, .48, .9], [784, .48, .9], [659, .48, .9]]
+        .forEach(([f, at, d]) => tone(f, at, d, 'sawtooth', .13)),
+      lead: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * .09, .35, 'triangle', .25)),
+      tick: () => { tone(1500, 0, .07, 'square', .18); },
+      drumroll: () => { for (let t = 0; t < 3.5; t += .045) noise(t, .09, .25 + .55 * t / 3.5, 900); },
+      crash: () => { noise(0, 1.8, .7, 9000); tone(131, 0, 1.2, 'triangle', .4); },
+      splat: () => { noise(0, .16, .5, 1400); },
+      jet: () => { for (let t = 0; t < 1.6; t += .08) noise(t, .22, .05 + .22 * t / 1.6, 750); },
+      brrt: sec => { const data = gau8(ac.sampleRate, sec), buf = ac.createBuffer(1, data.length, ac.sampleRate), s = ac.createBufferSource();
+        buf.getChannelData(0).set(data); s.buffer = buf; s.connect(ac.destination); s.start(); },
+      toot: () => [[110, 0, .2], [87, .14, .25], [65, .32, .45]].forEach(([f, at, d]) => tone(f, at, d, 'sawtooth', .22)),
+    };
+    function sound(name, arg) {
+      if (!soundOn || !ac || ac.state !== 'running') return;   // never stack up sounds to burst out later
+      SOUNDS[name](arg);
+    }
+
+    /* ── Banners, one at a time ── */
+    const banners = []; let bannerEls = null, bannerTimer = null, leadTimer = null;
+    function banner(text, snd, ms = 4500) { banners.push({ text, snd, ms }); nextBanner(); }
+    function nextBanner() {
+      if (bannerEls || !banners.length) return;
+      const { text, snd, ms } = banners.shift();
+      bannerEls = ['banner', 'banner twin'].map(cls => {   // the twin only shows on the triple-wide screen
+        const el = document.createElement('div'); el.className = cls; el.textContent = text;
+        return document.body.appendChild(el);
+      });
+      if (snd) sound(snd);
+      bannerTimer = setTimeout(() => {
+        bannerEls.forEach(el => el.classList.add('out'));
+        bannerTimer = setTimeout(() => { bannerEls.forEach(el => el.remove()); bannerEls = null; nextBanner(); }, 500);
+      }, ms);
+    }
+    function clearBanners() { banners.length = 0; clearTimeout(bannerTimer); clearTimeout(leadTimer); bannerEls?.forEach(el => el.remove()); bannerEls = null; }
+    const teamName = k => lastData?.recipients.find(r => r.key === k)?.name || '';
+    const isPlural = k => { const r = lastData?.recipients.find(r => r.key === k); return !!r && (/&| and /i.test(r.name) || (r.members || []).length > 1); };
+
+    /* ── Lead changes, milestones and the goal. Only a gift being shown announces them; edits, deletions and the
+       first load just move the marks. ── */
+    let lastLeader = null, mileEvery = 1000, mileHi = 0, goal = 0, goalHit = false;
+    function soleLeader() {
+      const keys = [...document.querySelectorAll('.panel')].map(p => p.dataset.key);
+      const max = Math.max(...keys.map(k => shown[k] || 0), 0), top = keys.filter(k => max > 0 && shown[k] === max);
+      return top.length === 1 ? top[0] : null;
+    }
+    function paintGoal() {
+      $('#goal').hidden = !goal;
+      if (!goal) return;
+      $('#goalFill').style.width = Math.min(100, grandShown / goal * 100) + '%';
+      $('#goalTxt').textContent = Math.floor(grandShown / goal * 100) + '% of ' + moneyWhole(goal);
+    }
+    function marks(announce) {
+      const lead = soleLeader(), step = mileEvery ? Math.floor(grandShown / mileEvery) : 0, reached = !!goal && grandShown >= goal;
+      if (announce) {
+        if (lead && lastLeader && lead !== lastLeader) {   // after the +$ pill has had its moment
+          if (fightOn && Date.now() - lastFight > 30000) queueFight(lead);
+          clearTimeout(leadTimer);
+          leadTimer = setTimeout(() => banner(`🏆 ${teamName(lead)} ${isPlural(lead) ? 'take' : 'takes'} the lead!`, 'lead'), 2000 * ANIM_K);
+        }
+        if (reached && !goalHit) milestone(`🎯 Goal reached! ${moneyWhole(goal)}`);
+        else if (step > mileHi) milestone(`🎉 ${moneyWhole(step * mileEvery)} raised!`);
+      }
+      if (lead) lastLeader = lead;
+      mileHi = step; goalHit = reached;
+    }
+    // bigger than a normal gift: banner, fanfare, confetti and every team cheering, while new gifts wait
+    function milestone(text) {
+      banner(text, 'fanfare', 5000);
+      confetti();
+      document.querySelectorAll('.panel').forEach((p, i) => later(p, 200 + i * 150, () => react(p.querySelector('.pic'), true)));
+      bigUntil = Math.max(bigUntil, Date.now() + 5500);
+    }
+
+    /* ── Effects set off by an amount: heavy snow, Santa hats, the 6-7 dance ── */
+    let blizzard = () => {}, hatTimer = null;
+    const HAT = `<svg class="hat" viewBox="0 0 100 70" aria-hidden="true"><path d="M14 54 C22 20 46 4 68 10 C84 15 90 30 92 44 L82 46 C78 34 72 28 66 30 C74 38 78 46 80 54Z" fill="#c8102e" stroke="#7d0c20" stroke-width="2"/>
+      <rect x="8" y="50" width="78" height="16" rx="8" fill="#fff" stroke="#d9d4c7" stroke-width="1.5"/><circle cx="89" cy="46" r="10" fill="#fff" stroke="#d9d4c7" stroke-width="1.5"/></svg>`;
+    function stopHats() { clearTimeout(hatTimer); document.querySelectorAll('.hat').forEach(x => x.remove()); }
+    function santaHats(ms) {
+      stopHats();
+      document.querySelectorAll('.panel .face').forEach(f => f.insertAdjacentHTML('beforeend', HAT));
+      hatTimer = setTimeout(stopHats, ms);
+    }
+    // called as a gift lands; returns how long its team is busy dancing (0 = no dance)
+    function effects(amount) {
+      const cents = Math.round(amount * 100), is = fx => fx.amount > 0 && cents === Math.round(fx.amount * 100);
+      if (is(FX.snow)) blizzard(FX.snow.secs * 1000);
+      if (is(FX.hats)) santaHats(FX.hats.secs * 1000);
+      if (!FX.sixSeven.amount || !String(cents).includes(String(FX.sixSeven.amount).replace('.', ''))) return 0;
+      sixSeven(FX.sixSeven.secs * 1000);
+      return FX.sixSeven.secs * 1000;
+    }
+
+    /* ── Winner finale, when time runs out: drumroll, crown, the others react, then the grand total ── */
+    let finaleOn = false, finaleTimers = [];
+    const after = (ms, fn) => finaleTimers.push(setTimeout(fn, ms));
+    const CROWN = `<svg class="champ-crown" viewBox="0 0 100 70" aria-hidden="true"><path d="M8 62 L4 16 L28 36 L50 4 L72 36 L96 16 L92 62Z" fill="#ffd34d" stroke="#8f6512" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="8" y="56" width="84" height="12" rx="3" fill="#e0a91f" stroke="#8f6512" stroke-width="3"/><circle cx="50" cy="42" r="7" fill="#c8102e"/><circle cx="27" cy="48" r="5" fill="#1e8a3c"/><circle cx="73" cy="48" r="5" fill="#1e8a3c"/>
+      <circle cx="4" cy="15" r="4" fill="#fff"/><circle cx="50" cy="4" r="4" fill="#fff"/><circle cx="96" cy="15" r="4" fill="#fff"/></svg>`;
+    function stopFinale() {
+      finaleTimers.forEach(clearTimeout); finaleTimers = []; finaleOn = false;
+      clearBanners();
+      $('#drum')?.remove(); $('#bigtotal')?.remove(); $('#confetti')?.remove();
+      document.querySelectorAll('.champ-crown').forEach(x => x.remove());
+      document.querySelectorAll('.panel.champ').forEach(p => p.classList.remove('champ'));
+    }
+    // the final figures go straight onto the board: anything still waiting its turn is added without a celebration
+    function flushQueue() {
+      queue.splice(0).filter(q => !q.joke && !q.fight).forEach(q => {
+        const from = shown[q.key] || 0;
+        shown[q.key] = r2(from + q.amount); shownCount[q.key] = (shownCount[q.key] || 0) + 1; paintPanel(q.key, from);
+      });
+      paintBoard(); marks(false);
+    }
+    function finale() {
+      stopAct(); stopFight(); stopFinale(); finaleOn = true;
+      cancelJoke(); stopSixSeven(); stopHats(); if (simTimer) stopSim();
+      document.querySelectorAll('.panel').forEach(clearPanel);
+      // a moment for the last gifts to arrive (the server takes none after time is up)
+      after(1200, async () => {
+        await tick();
+        if (!finaleOn) return;
+        flushQueue();
+        const panels = [...document.querySelectorAll('.panel')];
+        const max = Math.max(...panels.map(p => shown[p.dataset.key] || 0), 0);
+        if (!max) { finaleOn = false; return; }   // nothing was given: no winner to crown
+        const winners = panels.filter(p => shown[p.dataset.key] === max);
+        document.body.insertAdjacentHTML('beforeend', '<div id="drum"><span>🥁 And the winner is…</span></div>');
+        sound('drumroll');
+        after(3700, () => {
+          $('#drum').remove(); sound('crash'); confetti();
+          winners.forEach(p => { p.classList.add('champ'); p.querySelector('.pic').insertAdjacentHTML('beforeend', CROWN); react(p.querySelector('.pic'), true); });
+          const names = winners.map(p => teamName(p.dataset.key)).join(' and ');
+          banner(winners.length > 1 ? `👑 It’s a tie: ${names}!` : `👑 ${names} ${isPlural(winners[0].dataset.key) ? 'win' : 'wins'}!`, 'fanfare', 7000);
+          if (winners.length === 1) bigGiftComedy(winners[0]);   // winner cheers, the others take it badly
+          else winners.forEach(p => say(p, line('win'), 'win', 3000));
+        });
+        after(11500, () => {
+          const grand = grandShown;
+          document.body.insertAdjacentHTML('beforeend', '<div id="bigtotal"><div class="l">Grand Total</div><div class="v num">$0</div></div>');
+          animate($('#bigtotal .v'), 0, grand, () => { sound('fanfare'); confetti(); }, 3500);
+        });
+        after(27000, () => { const t = $('#bigtotal'); if (t) t.style.opacity = 0; });
+        after(28200, () => { $('#bigtotal')?.remove(); finaleOn = false; });
+      });
+    }
+
+    /* ── Night recap, switched on from Admin ── */
+    let recapBusy = false;
+    async function showRecap(data) {
+      const el = $('#recap');
+      if (!data.settings.showRecap) { el.hidden = true; return; }
+      if (recapBusy) return;
+      recapBusy = true;
+      try {
+        const r = await api('GET', '/api/recap');
+        if (!lastData.settings.showRecap) return;
+        const ranked = data.recipients.map((t, i) => ({ ...t, c: teamColor(t, i) })).sort((a, b) => b.total - a.total);
+        const medals = ['🥇', '🥈', '🥉'];
+        const at = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const fact = (k, v, s) => `<div class="card67"><div class="k">${k}</div><div class="v num">${v}</div><div class="s">${s}</div></div>`;
+        el.innerHTML = `<h1>${esc(data.settings.title)}</h1>
+          <div class="grandline num">${moneyWhole(data.grand)} raised</div>
+          <div class="ranks">${ranked.map(t => { const place = ranked.filter(o => o.total > t.total).length; return `
+            <div class="card67${place === 0 && t.total > 0 ? ' first' : ''}" style="--c:${t.c}"><div class="k">${medals[place] || '#' + (place + 1)}</div>
+              <div class="n">${esc(t.name)}</div><div class="v num">${moneyWhole(t.total)}</div><div class="s">${t.count === 1 ? '1 gift' : t.count + ' gifts'}</div></div>`; }).join('')}</div>
+          <div class="facts">
+            ${fact('Givers', r.givers, data.count === 1 ? '1 gift in all' : data.count + ' gifts in all')}
+            ${r.biggest ? fact('Biggest gift', money(r.biggest.amount), (r.biggest.donor ? 'from ' + esc(r.biggest.donor) + ' ' : '') + 'for ' + esc(r.biggest.targetName)) : ''}
+            ${r.busiest ? fact('Busiest five minutes', (r.busiest.count === 1 ? '1 gift' : r.busiest.count + ' gifts'), `${moneyWhole(r.busiest.total)} starting at ${esc(at(r.busiest.start))}`) : ''}
+          </div>`;
+        el.hidden = false;
+      } catch (e) {} finally { recapBusy = false; }
+    }
+
+    /* ── Big-gift comedy ── */
+    const LINES = {
+      win:     ['Thank you!!', 'Merry Christmas to US!', 'Ho ho HO!', 'Keep it coming!', 'Best. Christmas. Ever.', 'You’re on the nice list!'],
+      shock:   ['WHAT?!', 'No way!', 'Did they just…?!', 'Whoa!', 'Hold on…'],
+      jealous: ['Must be nice…', 'Show-offs.', 'We see you…', 'Not jealous. At all.', 'Hmph.'],
+      plead:   ['Hey! Over here!', 'We take checks too!', 'Pick us! Pick us!', 'Our turn next?', 'Match that for us?'],
+      sulk:    ['Not fair…', '*sniff*', 'We were THIS close.', 'It’s fine. We’re fine.'],
+      faint:   ['Somebody catch him!', 'I need to sit down.', 'Is that even legal?!']
+    };
+    const BITS = ['jealous', 'plead', 'sulk', 'faint'];
+    // The lines above are the fallback; Admin's "Big donation comments" and "Jokes & sayings" lists replace them
+    let PHR = {};
+    async function loadPhrases() {
+      try {
+        const rows = await api('GET', '/api/phrases');
+        PHR = {}; rows.forEach(r => (PHR[r.kind] = PHR[r.kind] || []).push(r));
+        for (const k in bags) delete bags[k];   // start fresh bags with the new lists
+      } catch (e) {}
+    }
+    const bags = {};
+    // tell the server what was shown, so Admin can keep count
+    const tallied = []; let tallyTimer = null;
+    function tally(id) {
+      if (document.hidden) return;
+      tallied.push(id);
+      tallyTimer = tallyTimer || setTimeout(() => { tallyTimer = null; api('POST', '/api/phrases/shown', { ids: tallied.splice(0) }).catch(() => {}); }, 1000);
+    }
+    function line(kind) {                      // shuffle-bag: no repeats until every line has been used
+      if (!bags[kind] || !bags[kind].length) {
+        // built-in lines stand in for an empty list; a list with every line disabled stays quiet
+        const src = PHR[kind] && PHR[kind].length ? PHR[kind].filter(p => !p.disabled) : (LINES[kind] || []).map(text => ({ text }));
+        bags[kind] = src.slice().sort(() => Math.random() - .5);
+      }
+      const p = bags[kind].pop();
+      if (!p) return '';
+      if (p.id) tally(p.id);
+      return p.text;
+    }
+
+    /* ── Jokes & sayings: pop up after a quiet stretch with no gifts ── */
+    let lastBeat = Date.now(), lastData = null;
+    function panelFor(target) {
+      const panels = [...document.querySelectorAll('.panel')];
+      if (!panels.length) return null;
+      if (target === 'all') return { panel: panels[Math.floor(Math.random() * panels.length)] };
+      const direct = panels.find(p => p.dataset.key === target);
+      if (direct) return { panel: direct, pastorId: target.startsWith('p:') ? target.slice(2) : null };
+      if (target.startsWith('p:') && lastData) {   // a pastor inside a group speaks from the group's ornament
+        const r = lastData.recipients.find(r => (r.members || []).some(m => 'p:' + m.id === target));
+        const panel = r && panels.find(p => p.dataset.key === r.key);
+        if (panel) return { panel, pastorId: target.slice(2) };
+      }
+      return null;   // pastor or group no longer on the board
+    }
+    // A joke is a script of lines, each said by the teller or the replier; when it ends, other teams react.
+    // Reading time is real time (not scaled by the animation-duration setting).
+    let jokeTimers = [], jokeRunning = false;
+    const readMs = text => Math.min(Math.max(1800 + text.length * 55, 2400), 9000);
+    function jokeLater(ms, fn) { jokeTimers.push(setTimeout(fn, ms)); }
+    function cancelJoke() {
+      jokeTimers.forEach(clearTimeout); jokeTimers = [];
+      if (jokeRunning) document.querySelectorAll('.say.joke').forEach(x => x.remove());
+      jokeRunning = false;
+    }
+    function replierFor(j, teller) {
+      if (j.replier && j.replier !== 'other') { const r = panelFor(j.replier); if (r) return r; }
+      const others = [...document.querySelectorAll('.panel')].filter(p => p !== teller.panel);
+      return others.length ? { panel: others[Math.floor(Math.random() * others.length)] } : teller;   // only one team: it answers itself
+    }
+    function speak(at, text, cls) {
+      say(at.panel, text, 'joke ' + (cls || ''), readMs(text) / ANIM_K);
+      react(at.panel.querySelector('.pic'), false, at.pastorId);
+    }
+    function showJoke(wantId) {
+      const jokes = (PHR.joke || []).filter(j => panelFor(j.target) && (wantId || !j.disabled));   // "Play now" works even when disabled
+      if (!jokes.length) return false;
+      let j;
+      if (wantId) { j = jokes.find(x => x.id === wantId); if (!j) return false; }   // a specific joke ("Play now")
+      else {
+        if (!bags.joke || !bags.joke.length) bags.joke = jokes.slice().sort(() => Math.random() - .5);
+        j = bags.joke.pop();
+        j = jokes.find(x => x.id === j.id) || jokes[0];   // list may have changed since the bag was filled
+      }
+      const teller = panelFor(j.target); if (!teller) return false;
+      const replier = replierFor(j, teller);
+      const parts = j.parts && j.parts.length ? j.parts : [{ who: 'teller', text: j.text }];
+      cancelJoke(); jokeRunning = true;
+      tally(j.id);
+      let t = 0;
+      parts.forEach(p => {
+        const at = p.who === 'replier' ? replier : teller;
+        jokeLater(t, () => speak(at, p.text, p.who));
+        t += readMs(p.text) + 350;   // each line clears before the next one starts
+      });
+      // punchline landed: a random number of the other teams react
+      const pool = (PHR.jokeReact || []).filter(r => !r.disabled);
+      const others = [...document.querySelectorAll('.panel')].filter(p => p !== teller.panel);
+      if (pool.length && others.length) {
+        const n = 1 + Math.floor(Math.random() * others.length);
+        others.sort(() => Math.random() - .5).slice(0, n).forEach((panel, k) =>
+          jokeLater(t + k * 450, () => speak({ panel }, line('jokeReact'), 'react')));
+        t += (n - 1) * 450 + 2600;
+      }
+      jokeLater(t, () => { jokeRunning = false; lastBeat = Date.now(); });   // quiet timer restarts after the whole joke
+      return true;
+    }
+    setInterval(() => {
+      const every = Number((lastData && lastData.settings.jokeEvery) || 0);
+      if (!every || finaleOn || jokeRunning || !$('#recap').hidden || document.hidden || Date.now() - lastBeat < every * 1000) return;
+      if (queue.length || busy()) return;   // gifts first
+      if (document.querySelector('.say')) return;   // something is already talking; wait for it to finish
+      lastBeat = Date.now();
+      showJoke();
+    }, 1000);
+    const lastBit = {};
+    function later(panel, ms, fn) { (panel._t = panel._t || []).push(setTimeout(fn, ms * ANIM_K)); }   // all comedy timings scale with the setting
+    function clearPanel(panel) {
+      (panel._t || []).forEach(clearTimeout); panel._t = [];
+      panel.querySelectorAll('.say, .cloud').forEach(x => x.remove());
+      const pic = panel.querySelector('.pic'); BITS.forEach(b => pic.classList.remove('bit-' + b));
+      panel.querySelectorAll('.face').forEach(f => f.classList.remove('shock'));
+    }
+    function say(panel, text, cls, ms) {
+      if (!text) return;   // every line in that list is disabled
+      const b = document.createElement('div'); b.className = 'say ' + (cls || ''); b.textContent = text;
+      const pic = panel.querySelector('.pic');
+      b.style.top = Math.max(4, pic.offsetTop - pic.offsetHeight * .12) + 'px';  // just above the ornament's shoulder
+      panel.appendChild(b);
+      if (b.classList.contains('joke')) {   // centred above the ornament, growing upward
+        b.style.top = Math.max(4, pic.offsetTop - b.offsetHeight + pic.offsetHeight * .06) + 'px';
+      } else {
+        // flip to the other side if it would run off the screen (layout box, ignoring the pop-in scale)
+        const x0 = panel.getBoundingClientRect().left + b.offsetLeft, x1 = x0 + b.offsetWidth;
+        if (!b.classList.contains('left') && x1 > innerWidth - 8) b.classList.add('left');
+        else if (b.classList.contains('left') && x0 < 8) b.classList.remove('left');
+      }
+      later(panel, ms, () => { b.classList.add('out'); later(panel, 320, () => b.remove()); });
+    }
+
+    function bigGiftComedy(winner) {
+      const panels = [...document.querySelectorAll('.panel')];
+      const wi = panels.indexOf(winner);
+      clearPanel(winner);
+      later(winner, 350, () => say(winner, line('win'), 'win', 2600));
+
+      const rivals = panels.filter(p => p !== winner);
+      const used = [];
+      rivals.forEach((p, j) => {
+        clearPanel(p);
+        const pi = panels.indexOf(p), dir = wi > pi ? 1 : -1;
+        const pic = p.querySelector('.pic'), faces = p.querySelectorAll('.face');
+        const sideCls = dir < 0 ? 'left' : '';
+        p.style.setProperty('--flip', dir);
+        // pick a bit different from this team's last one and from the other rival's
+        const options = BITS.filter(b => b !== lastBit[p.dataset.key] && !used.includes(b));
+        const bit = options[Math.floor(Math.random() * options.length)] || 'jealous';
+        used.push(bit); lastBit[p.dataset.key] = bit;
+
+        const t0 = 300 + j * 280;
+        later(p, t0, () => { faces.forEach(f => f.classList.add('shock')); say(p, line('shock'), sideCls, 1100); });
+        later(p, t0 + 1250, () => {
+          faces.forEach(f => f.classList.remove('shock'));
+          pic.classList.add('bit-' + bit);
+          if (bit === 'sulk') {
+            const c = document.createElement('div'); c.className = 'cloud';
+            c.innerHTML = [18, 32, 46, 60, 74].map((x, k) => `<i style="left:${x}%;animation-delay:${k * .13 * ANIM_K}s"></i>`).join('');
+            pic.appendChild(c);
+          }
+          say(p, line(bit), bit === 'plead' ? '' : sideCls, 2700);
+        });
+        later(p, t0 + 4100, () => clearPanel(p));
+      });
+    }
+
+    /* ── Gift celebrations, queued ──
+       Every new gift becomes one celebration. Gifts for different teams play at the same time; a team's next gift waits
+       for its current one. A big gift plays on its own (the others finish first, and nothing starts until it is done).
+       While a joke is running, gifts wait in the queue and play when it ends. Totals change when the gift is shown. */
+    const queue = [];
+    const committed = {}, committedCount = {}, shownCount = {};   // totals/counts already accounted for (shown or queued)
+    const activeUntil = {};   // recipient key -> when its current celebration ends
+    let bigUntil = 0;
+    const panelOf = k => document.querySelector(`.panel[data-key="${CSS.escape(k)}"]`);
+    const busy = () => Object.values(activeUntil).some(t => t > Date.now()) || Date.now() < bigUntil;
+    const r2 = n => Math.round(n * 100) / 100;
+
+    function paintPanel(k, from) {
+      const p = panelOf(k); if (!p) return;
+      animate(p.querySelector('.ttotal'), from, shown[k] + (loan[k] || 0));
+      const c = shownCount[k] || 0; p.querySelector('.tcount').textContent = c === 1 ? '1 gift' : c + ' gifts';
+    }
+    function paintBoard() {   // leader + grand total follow what is on screen, not what is still queued
+      const keys = [...document.querySelectorAll('.panel')].map(p => p.dataset.key);
+      const max = Math.max(...keys.map(k => shown[k] || 0), 0);
+      const leaders = keys.filter(k => (shown[k] || 0) === max && max > 0);
+      document.querySelectorAll('.panel').forEach(p => p.classList.toggle('leader', leaders.length === 1 && leaders[0] === p.dataset.key));
+      const grand = r2(keys.reduce((a, k) => a + (shown[k] || 0), 0));
+      if (grand !== grandShown) { animate($('#grand'), grandShown, grand); grandShown = grand; }
+      paintGoal();
+    }
+
+    function render(data) {
+      const sig = data.recipients.map(t => t.key + '|' + t.name + '|' + t.color + '|' + JSON.stringify(t.members || [])).join('§');
+      if (sig !== signature) { signature = sig; build(data); }
+      const firstLoad = !giftsPrimed;
+
+      // 0) a queued gift that has since been deleted (or edited away) never plays
+      const stillThere = new Set((data.recent || []).map(g => g.id));
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const q = queue[i];
+        if (!q.joke && !q.fight && !stillThere.has(q.id)) { queue.splice(i, 1); committed[q.key] = r2(committed[q.key] - q.amount); committedCount[q.key]--; }
+      }
+      // 1) each gift we haven't seen yet joins the queue
+      const newSum = {}, newCount = {};
+      (data.recent || []).forEach(g => {
+        if (seenGifts.has(g.id)) return;
+        seenGifts.add(g.id);
+        if (firstLoad || !data.recipients.some(r => r.key === g.key)) return;
+        queue.push({ id: g.id, key: g.key, amount: g.amount, donor: (g.donor || '').replace(/ \(test\)$/i, ''), big: g.amount >= BIG_GIFT,
+          act: Object.keys(ACTS).find(k => ACTS[k].amount > 0 && Math.round(g.amount * 100) === Math.round(ACTS[k].amount * 100)) });
+        newSum[g.key] = r2((newSum[g.key] || 0) + g.amount); newCount[g.key] = (newCount[g.key] || 0) + 1;
+      });
+      giftsPrimed = true;
+
+      // 2) any other change to a total (an edit, a deletion, clearing test gifts) shows straight away, quietly
+      data.recipients.forEach(t => {
+        const k = t.key;
+        if (committed[k] === undefined) {   // first time we see this team: count up from 0
+          committed[k] = t.total; committedCount[k] = t.count;
+          shown[k] = t.total; shownCount[k] = t.count; paintPanel(k, 0); return;
+        }
+        const extra = r2(t.total - committed[k] - (newSum[k] || 0)), extraN = t.count - committedCount[k] - (newCount[k] || 0);
+        committed[k] = t.total; committedCount[k] = t.count;
+        if (extra || extraN) { const from = shown[k]; shown[k] = r2(shown[k] + extra); shownCount[k] += extraN; paintPanel(k, from); }
+      });
+      paintBoard();
+      if (!queue.length || firstLoad) marks(false);
+      pump();
+    }
+
+    // a palm-up hand, wrist toward the ornament
+    const HAND = `<svg viewBox="0 0 100 70" aria-hidden="true"><g fill="#f4c9a4" stroke="#7a4a2a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M62 42 C56 30 50 14 42 16 C34 19 42 31 46 45Z"/>
+      <path d="M80 36 C68 34 60 40 50 41 L14 32 C4 30 2 40 11 43 L7 44 C1 46 3 54 11 53 L17 53 C13 57 17 63 25 61 L44 62 C56 67 70 64 80 60Z"/>
+      <path fill="none" d="M11 43 L32 49 M17 53 L34 55"/></g>
+      <rect x="76" y="30" width="22" height="36" rx="6" fill="var(--c)" stroke="#fff" stroke-width="3"/></svg>`;
+    let six7Timer = null;
+    function stopSixSeven() {
+      clearTimeout(six7Timer);
+      document.body.classList.remove('six7');
+      document.querySelectorAll('.hand67').forEach(x => x.remove());
+    }
+    function sixSeven(ms) {   // another one while dancing just keeps the party going
+      clearTimeout(six7Timer);
+      document.querySelectorAll('.panel .pic').forEach(pic => {
+        if (!pic.querySelector('.hand67')) pic.insertAdjacentHTML('beforeend', `<span class="hand67 l">${HAND}</span><span class="hand67 r">${HAND}</span>`);
+      });
+      document.body.classList.add('six7');
+      six7Timer = setTimeout(stopSixSeven, ms);
+    }
+
+    /* ── Santa heist ──
+       The gift first shows up on the wrong team (display only: `loan`). A pastor from a third team hops out of that
+       ornament dressed as Santa, bags the money and dumps it on the team it was meant for. */
+    const loan = {};   // recipient key -> money shown there for the moment, not part of its total
+    let heist = null;
+    const SUIT = `<svg class="suit" viewBox="0 0 130 114" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="36" y="86" width="22" height="24" rx="6" fill="#222"/><rect x="72" y="86" width="22" height="24" rx="6" fill="#222"/>
+      <path d="M40 8 Q65 -2 90 8 L104 90 Q65 104 26 90Z" fill="#c8102e" stroke="#7d0c20" stroke-width="2"/>
+      <path d="M42 14 Q18 30 16 58 L30 62 Q36 40 50 30Z M88 14 Q112 30 114 58 L100 62 Q94 40 80 30Z" fill="#c8102e" stroke="#7d0c20" stroke-width="2"/>
+      <circle cx="22" cy="64" r="9" fill="#1e5b3a"/><circle cx="108" cy="64" r="9" fill="#1e5b3a"/>
+      <rect x="59" y="6" width="12" height="90" fill="#fff"/><path d="M27 82 Q65 96 103 82 L105 92 Q65 108 25 92Z" fill="#fff"/>
+      <path d="M34 56 Q65 66 96 56 L98 70 Q65 80 32 70Z" fill="#222"/><rect x="54" y="59" width="22" height="17" rx="3" fill="none" stroke="#f2c94c" stroke-width="5"/></svg>`;
+    const SACK = `<svg class="sack" viewBox="0 0 90 100" aria-hidden="true">
+      <g class="loot" fill="#bdf0c4" stroke="#1e8a3c" stroke-width="2"><rect x="20" y="6" width="30" height="18" rx="3" transform="rotate(-18 35 15)"/><rect x="42" y="4" width="30" height="18" rx="3" transform="rotate(16 57 13)"/></g>
+      <path d="M32 24 Q4 44 8 74 Q12 98 45 98 Q78 98 82 74 Q86 44 58 24Z" fill="#9a6b34" stroke="#5c3c18" stroke-width="3"/>
+      <path d="M30 17 L45 26 L60 17 L56 30 L34 30Z" fill="#9a6b34" stroke="#5c3c18" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="30" y="26" width="30" height="7" rx="3.5" fill="#c8102e"/><text x="45" y="76" font-size="36" font-weight="900" text-anchor="middle" fill="#f6dc8f">$</text></svg>`;
+    function lend(k, delta) {
+      const from = (shown[k] || 0) + (loan[k] || 0);
+      loan[k] = r2((loan[k] || 0) + delta); paintPanel(k, from);
+    }
+    function pill(panel, text, donor) {
+      const b = document.createElement('div'); b.className = 'bump num'; b.textContent = text;
+      if (donor) { const f = document.createElement('span'); f.className = 'from'; f.textContent = 'from ' + donor; b.appendChild(f); }
+      panel.appendChild(b); setTimeout(() => b.remove(), 2500 * ANIM_K);
+    }
+    const centre = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    // a bill that flies in an arc from one spot to another
+    function fly(text, from, to, ms, delay) {
+      const c = document.createElement('div'); c.className = 'cash num'; c.textContent = text; c.style.opacity = 0;
+      document.body.appendChild(c); heist.bits.push(c);
+      const at = (q, lift, turn) => `translate(${from.x + (to.x - from.x) * q}px, ${from.y + (to.y - from.y) * q - lift}px) translate(-50%, -50%) rotate(${turn}deg)`;
+      c.animate([{ transform: at(0, 0, 0), opacity: 1 }, { transform: at(.5, innerHeight * .12, 18), opacity: 1 }, { transform: at(1, 0, -10), opacity: 1 }],
+        { duration: ms * heist.pace, delay: delay * heist.pace, easing: 'ease-in' }).onfinish = () => c.remove();
+    }
+    // Santa's top-left corner when standing beside a team's total
+    function beside(panel, h) {
+      const r = panel.querySelector('.ttotal').getBoundingClientRect();
+      return { x: Math.min(r.right + h * .5, innerWidth - h * 1.35), y: Math.min(r.bottom - h * 1.9, innerHeight - h * 2), s: 1 };
+    }
+    // travel in hops
+    function hop(to, ms, hops, height) {
+      const from = heist.at, frames = [];
+      for (let i = 0, n = hops * 8; i <= n; i++) {
+        const q = i / n, up = Math.abs(Math.sin(q * hops * Math.PI)) * height;
+        frames.push({ transform: `translate(${from.x + (to.x - from.x) * q}px, ${from.y + (to.y - from.y) * q - up}px) scale(${from.s + (to.s - from.s) * q})` });
+      }
+      heist.at = to;
+      heist.el.animate(frames, { duration: ms * heist.pace, fill: 'forwards', easing: 'linear' });
+    }
+    function deliver() {   // the money reaches the team it was meant for
+      if (!heist || heist.delivered) return;
+      heist.delivered = true;
+      const it = heist.it, p = panelOf(it.key), from = shown[it.key] || 0;
+      shown[it.key] = r2(from + it.amount); shownCount[it.key] = (shownCount[it.key] || 0) + 1;
+      if (!p) return;
+      pill(p, '+' + money(it.amount), it.donor);
+      react(p.querySelector('.pic'), true);
+      paintPanel(it.key, from); paintBoard();
+    }
+    function stopAct() {
+      if (!heist) return;
+      heist.timers.forEach(clearTimeout);
+      deliver();
+      Object.keys(loan).forEach(k => { const v = loan[k]; if (v) lend(k, -v); });
+      heist.el?.remove(); heist.bits.forEach(x => x.remove());
+      if (heist.face) heist.face.style.visibility = '';
+      heist = null;
+    }
+    // draws from a shuffled bag: everyone gets a turn before anyone repeats, and nobody goes twice running
+    const turns = {}, lastDraw = {};
+    function draw(name, ids) {
+      let bag = (turns[name] || []).filter(id => ids.includes(id));
+      if (!bag.length) {
+        bag = ids.slice().sort(() => Math.random() - .5);
+        if (bag.length > 1 && bag[bag.length - 1] === lastDraw[name]) bag.unshift(bag.pop());
+      }
+      const id = bag.pop();
+      turns[name] = bag; return (lastDraw[name] = id);
+    }
+    function santaHeist(it) {
+      const target = panelOf(it.key), others = [...document.querySelectorAll('.panel')].filter(p => p !== target);
+      const helperKey = draw('helper ' + it.key, others.map(p => p.dataset.key)), helper = panelOf(helperKey);
+      const rest = others.filter(p => p !== helper), wrong = rest[Math.floor(Math.random() * rest.length)];
+      const faces = [...helper.querySelectorAll('.face')];
+      const who = faces.length ? draw(helperKey, faces.map(f => f.dataset.pastor)) : null;
+      const face = faces.find(f => f.dataset.pastor === who) || null;
+      const start = face || helper.querySelector('.pic'), box = start.getBoundingClientRect(), h = Math.min(box.width, innerHeight * .24);
+      const el = document.createElement('div'); el.className = 'santa';
+      const pace = ACTS.santa.secs / 11;
+      el.style.cssText = `--h:${h}px; --k:${pace}; --c:${helper.style.getPropertyValue('--c')}`;
+      el.innerHTML = '<div class="bob">' + SUIT + (face ? `<img class="head" src="${esc(face.querySelector('.calm').getAttribute('src'))}" alt="">`
+        : `<div class="head">${esc(initialsOf(teamName(helper.dataset.key)))}</div>`) + HAT.replace('class="hat"', 'class="cap"') + SACK + '</div>';
+      // starts with the head exactly over the pastor's face in the ornament
+      const home = { x: box.left + box.width / 2 - h * .65 * (box.width / h), y: box.top, s: box.width / h };
+      heist = { it, el, face, pace, timers: [], bits: [], at: home, delivered: false };
+      const step = (ms, fn) => heist.timers.push(setTimeout(fn, ms * pace));
+      const wk = wrong.dataset.key, amount = money(it.amount);
+
+      // 1) it lands on the wrong team, and they're delighted
+      pill(wrong, '+' + amount, it.donor); react(wrong.querySelector('.pic')); lend(wk, it.amount); sound('chime');
+      // 2) Santa hops out of the third team's ornament
+      step(1300, () => {
+        document.body.appendChild(el);
+        if (face) face.style.visibility = 'hidden';
+        el.style.transformOrigin = '0 0';
+        hop({ x: box.left - h * .5, y: Math.min(box.bottom - h * .6, innerHeight - h * 2), s: 1 }, 800, 1, h * .8);
+      });
+      // 3) over to the wrong team, and into the sack it goes
+      step(2200, () => hop(beside(wrong, h), 1600, 3, h * .45));
+      step(3900, () => fly(amount, centre(wrong.querySelector('.ttotal')), centre(el.querySelector('.sack')), 600, 0));
+      step(4500, () => { el.classList.add('loaded'); lend(wk, -it.amount); wrong.querySelectorAll('.face').forEach(f => f.classList.add('shock')); });
+      // 4) carry it to the team it was meant for and dump it on their total
+      step(5300, () => { wrong.querySelectorAll('.face').forEach(f => f.classList.remove('shock')); hop(beside(target, h), 1900, 4, h * .45); });
+      step(7300, () => {
+        el.classList.add('dump');
+        const from = centre(el.querySelector('.sack')), to = centre(target.querySelector('.ttotal'));
+        for (let i = 0; i < 7; i++) fly('$', { x: from.x - h * .6, y: from.y - h * .4 }, { x: to.x + rnd(-h * .6, h * .6), y: to.y }, 550, 250 + i * 90);
+      });
+      step(8200, () => { deliver(); el.classList.remove('loaded'); sound('fanfare'); effects(it.amount); marks(true); });
+      // 5) home again
+      step(9200, () => { el.classList.remove('dump'); hop(home, 1500, 3, h * .5); });
+      step(10700, stopAct);
+      bigUntil = Math.max(bigUntil, Date.now() + 11000 * pace);   // plays alone: other gifts wait
+    }
+
+    /* ── Grinch and Rudolph: both bring the money straight to its own team ── */
+    // `base` is the length the timeline below is written for; Admin's duration stretches it
+    function startAct(it, el, name, base, h) {
+      const pace = ACTS[name].secs / base * 1000;
+      el.className = name; el.style.setProperty('--h', h + 'px'); el.style.setProperty('--k', pace);
+      document.body.appendChild(el);
+      heist = { it, el, face: null, pace, timers: [], bits: [], at: null, delivered: false };
+      bigUntil = Math.max(bigUntil, Date.now() + base * pace);   // plays alone: other gifts wait
+      return (ms, fn) => heist.timers.push(setTimeout(fn, ms * pace));
+    }
+    const GRINCH = `<svg viewBox="0 0 120 150" aria-hidden="true"><g fill="#6fa82e" stroke="#2f5210" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M44 122 L36 142 L56 144 M66 122 L72 142 L94 143" fill="none" stroke-width="9"/>
+      <path d="M52 62 C30 70 4 92 12 116 C20 136 70 136 86 116 C98 98 86 72 70 60Z"/>
+      <path d="M72 82 Q98 92 104 74 M104 74 l10 -6 M104 74 l12 3 M104 74 l8 10" fill="none" stroke-width="6"/>
+      <path d="M40 40 C40 14 62 8 80 14 C102 22 110 46 96 60 C82 74 54 72 44 60Z"/>
+      <path d="M42 36 l-14 -6 l10 12 l-14 4 l18 6" /></g>
+      <ellipse cx="70" cy="35" rx="9" ry="7" fill="#ffe34d"/><ellipse cx="91" cy="36" rx="8" ry="6.5" fill="#ffe34d"/>
+      <circle cx="73" cy="36" r="3" fill="#a3101f"/><circle cx="93" cy="37" r="2.8" fill="#a3101f"/>
+      <path d="M58 26 L80 31 M102 27 L84 32" stroke="#1d3309" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M58 50 Q80 68 102 46 Q92 56 82 56 Q68 58 58 50Z" fill="#fff" stroke="#1d3309" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M46 16 C50 -6 76 -10 90 4 L100 18 L86 14Z" fill="#c8102e" stroke="#7d0c20" stroke-width="2"/>
+      <path d="M44 18 C58 8 78 8 90 16" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><circle cx="102" cy="21" r="6" fill="#fff"/></svg>`;
+    const COIN = '🪙';
+    function grinchAct(it) {
+      const p = panelOf(it.key), el = document.createElement('div');
+      const total = p.querySelector('.ttotal').getBoundingClientRect(), h = Math.min(innerHeight * .36, innerWidth * .4);
+      const left = total.left + total.width / 2 < innerWidth / 2, face = left ? 1 : -1;   // comes in from the nearer side
+      el.innerHTML = `<div class="bob" style="--face:${face};transform:scaleX(${face})">${GRINCH}</div><div class="line"></div>`;
+      const step = startAct(it, el, 'grinch', 11000, h);
+      const w = h * .8, rear = left ? w * .16 : w * .84;   // his backside goes right over the total
+      const spot = { x: total.left + total.width / 2 - rear, y: Math.max(0, total.top - h * .86), s: 1 };
+      const away = { x: left ? -w * 1.3 : innerWidth + w * .3, y: spot.y, s: 1 };
+      const say = text => { el.querySelector('.line').textContent = text; };
+      heist.at = away;
+      hop(spot, 2200, 6, h * .07);   // tiptoeing in
+      step(2300, () => { el.classList.add('squat'); say('Hrrrnnng…'); });
+      step(4000, () => {
+        say('💨'); sound('toot');
+        const from = { x: spot.x + rear, y: spot.y + h * .8 };
+        const money = ['$', COIN, '$', '$', COIN, '$', COIN, '$', '$'];
+        money.forEach((m, i) => fly(m, from, { x: total.left + total.width * (.15 + .7 * Math.random()), y: total.top + total.height / 2 }, 450, i * 170));
+      });
+      step(4900, () => sound('toot'));
+      step(6000, () => { el.classList.remove('squat'); say('Ahhhh… 😌'); deliver(); sound('chime'); effects(it.amount); marks(true); });
+      step(7600, () => { say('Heh heh heh!'); el.querySelector('.bob').style.setProperty('transform', `scaleX(${-face})`); hop(away, 2600, 6, h * .1); });
+      step(10600, stopAct);
+    }
+    const REINDEER = `<svg viewBox="0 0 180 150" aria-hidden="true">
+      <g class="load"><path d="M84 82 L84 104 M104 82 L88 104" stroke="#e8d9b0" stroke-width="2" fill="none"/>
+        <path d="M76 106 Q58 120 62 134 Q66 148 86 148 Q106 148 110 134 Q114 120 96 106Z" fill="#9a6b34" stroke="#5c3c18" stroke-width="3"/><rect x="74" y="102" width="24" height="7" rx="3.5" fill="#c8102e"/>
+        <text x="86" y="137" font-size="26" font-weight="900" text-anchor="middle" fill="#f6dc8f">$</text></g>
+      <g stroke="#7a4a22" stroke-width="8" stroke-linecap="round" fill="none"><path d="M52 78 L26 96 L12 94 M68 82 L52 106 L38 110 M112 80 L134 100 L150 96 M124 74 L152 86 L168 78"/></g>
+      <path d="M36 62 l-12 -12 l4 16Z" fill="#fff"/>
+      <g fill="#a8682f" stroke="#5c3512" stroke-width="3"><ellipse cx="82" cy="66" rx="50" ry="24"/><path d="M110 58 L128 28 L148 38 L130 76Z"/>
+        <ellipse cx="146" cy="34" rx="23" ry="17"/><path d="M132 22 l-14 -10 l6 18Z"/></g>
+      <path d="M140 18 C134 -4 122 -2 116 -8 M134 4 L120 8 M150 18 C156 -2 168 -2 172 -10 M158 2 L172 6" stroke="#6b4520" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <path d="M116 48 L138 62" stroke="#c8102e" stroke-width="7"/><circle cx="122" cy="53" r="4" fill="#f2c94c"/><circle cx="132" cy="59" r="4" fill="#f2c94c"/>
+      <circle cx="150" cy="29" r="4" fill="#fff"/><circle cx="151" cy="29" r="2.4" fill="#222"/>
+      <circle class="nose" cx="168" cy="38" r="8" fill="#ff2b2b"/></svg>`;
+    function rudolphAct(it) {
+      const p = panelOf(it.key), el = document.createElement('div');
+      const total = p.querySelector('.ttotal').getBoundingClientRect(), h = Math.min(innerHeight * .38, innerWidth * .3), w = h * 1.2;
+      el.innerHTML = '<div class="bob">' + REINDEER + '</div>';
+      const step = startAct(it, el, 'rudolph', 10000, h);
+      const W = innerWidth, H = innerHeight;
+      // centre of the sleigh-less sleigh run at (x, y), size s, flying right (1) or left (-1)
+      const at = (x, y, s, dir) => `translate(${x - w / 2}px, ${y - h / 2}px) scale(${s * dir}, ${s})`;
+      // three passes, each one closer: small and high in the distance, then bigger and lower
+      const passes = [[.25, .2, .65], [.45, .3, .85], [.75, .4, 1]], frames = [];
+      passes.forEach(([s, y, fade], i) => {
+        const dir = i % 2 ? -1 : 1, x0 = dir > 0 ? -w * s : W + w * s, x1 = dir > 0 ? W + w * s : -w * s;
+        for (let j = 0; j <= 8; j++) {
+          const q = j / 8;
+          frames.push({ offset: (i + q * .999) / passes.length, opacity: fade,
+            transform: at(x0 + (x1 - x0) * q, H * y - Math.sin(q * Math.PI) * H * .05, s * (.92 + .16 * q), dir) });
+        }
+      });
+      el.animate(frames, { duration: 6000 * heist.pace, fill: 'forwards' });
+      // far away he is behind the ornaments; he comes in front for the last pass (the switch happens off screen)
+      el.style.zIndex = -1;
+      step(4000, () => { el.style.zIndex = ''; });
+      // then in from the left to hover with the sack over the team's total
+      const x = total.left + total.width / 2 + w * .02, y = Math.max(h * .5, total.top - h * .75);
+      step(6000, () => el.animate([{ transform: at(-w, H * .3, 1, 1) }, { transform: at(x, y, 1, 1) }], { duration: 1300 * heist.pace, fill: 'forwards', easing: 'ease-out' }));
+      step(7500, () => {
+        el.classList.add('dropped'); sound('lead');
+        const sack = document.createElement('div'); sack.className = 'drop';
+        sack.innerHTML = SACK.replace('class="sack"', `width="${h * .38}" height="${h * .42}"`);
+        document.body.appendChild(sack); heist.bits.push(sack);
+        const sx = x - w * .02 - h * .19, sy = y + h * .18;
+        sack.animate([{ transform: `translate(${sx}px, ${sy}px)` }, { transform: `translate(${sx}px, ${total.top + total.height / 2 - h * .3}px) rotate(14deg)` }],
+          { duration: 500 * heist.pace, fill: 'forwards', easing: 'ease-in' }).onfinish = () => sack.remove();
+      });
+      step(8000, () => {
+        const c = centre(p.querySelector('.ttotal'));
+        for (let i = 0; i < 10; i++) fly(i % 3 ? '$' : COIN, c, { x: c.x + rnd(-h, h), y: c.y + rnd(-h * .5, h * .3) }, 600, 0);
+        deliver(); sound('fanfare'); effects(it.amount); marks(true);
+      });
+      step(8500, () => el.animate([{ transform: at(x, y, 1, 1) }, { transform: at(W + w, -h, .4, 1) }], { duration: 1400 * heist.pace, fill: 'forwards', easing: 'ease-in' }));
+      step(10000, stopAct);
+    }
+    // move along a path: `at(q)` gives the transform for q from 0 to 1
+    const tween = (el, ms, at) => el.animate(Array.from({ length: 81 }, (_, i) => ({ transform: at(i / 80) })), { duration: ms * heist.pace, fill: 'forwards' });
+    const PLANE = `<svg viewBox="0 0 160 80" aria-hidden="true" stroke="#14632c" stroke-width="2" stroke-linejoin="round">
+      <path d="M4 8 L158 40 L52 46Z" fill="#bdf0c4"/><path d="M52 46 L158 40 L40 70Z" fill="#7fd193"/><path d="M52 46 L158 40 L66 56Z" fill="#4fae69"/>
+      <path d="M18 14 L128 37 L54 41Z" fill="none" stroke-width="1" stroke-dasharray="4 3"/>
+      <g fill="#14632c" stroke="none" font-weight="900"><text x="44" y="33" font-size="18">$</text><text x="84" y="39" font-size="12">$</text><text x="56" y="63" font-size="12">$</text></g></svg>`;
+    function planeAct(it) {
+      const p = panelOf(it.key), el = document.createElement('div'), W = innerWidth, H = innerHeight;
+      const h = Math.min(H * .2, W * .12), w = h * 2, to = centre(p.querySelector('.ttotal'));
+      el.innerHTML = PLANE;
+      const step = startAct(it, el, 'plane', 10000, h);
+      const dir = to.x < W / 2 ? -1 : 1, x0 = dir > 0 ? -w : W + w;   // takes the long way across the board
+      const spot = q => {
+        let x = x0 + (to.x - x0) * q, y = H * .24 + Math.sin(q * Math.PI * 3) * H * .09 * (1 - q) + (to.y - H * .24) * q ** 3;
+        if (q > .4 && q < .62) { const a = (q - .4) / .22 * Math.PI * 2, R = H * .13; x += dir * Math.sin(a) * R; y -= (1 - Math.cos(a)) * R * .8; }   // loop-the-loop
+        return { x, y };
+      };
+      tween(el, 5600, q => {
+        const a = spot(Math.max(0, q - .004)), b = spot(Math.min(1, q + .004)), c = spot(q), turn = Math.atan2(b.y - a.y, b.x - a.x);
+        return `translate(${c.x - w / 2}px, ${c.y - h / 2}px) rotate(${turn}rad) scaleY(${dir})`;
+      });
+      step(5600, () => {
+        el.style.visibility = 'hidden'; sound('chime');
+        const note = document.createElement('div'); note.className = 'bill num'; note.textContent = money(it.amount);
+        note.style.setProperty('--h', h + 'px'); document.body.appendChild(note); heist.bits.push(note);
+        heist.note = note;
+        const at = (sx, sy, turn) => `translate(${to.x - h * 1.1}px, ${to.y - h * .75}px) rotate(${turn}deg) scale(${sx}, ${sy})`;
+        note.animate([{ transform: at(.2, .12, -25) }, { offset: .25, transform: at(.5, .5, 8) }, { offset: .4, transform: at(1, .5, 0) },
+          { offset: .65, transform: at(1, .5, 0) }, { offset: .82, transform: at(1.05, 1.1, -3) }, { transform: at(1, 1, 0) }], { duration: 1700 * heist.pace, fill: 'forwards' });
+      });
+      step(8200, () => {
+        heist.note.animate([{ opacity: 1 }, { opacity: 0, translate: `0 ${h * .75}px`, scale: '.2' }], { duration: 600 * heist.pace, fill: 'forwards' });
+        for (let i = 0; i < 8; i++) fly('$', to, { x: to.x + rnd(-h * 1.4, h * 1.4), y: to.y + rnd(-h, h * .4) }, 600, 0);
+        deliver(); sound('fanfare'); effects(it.amount); marks(true);
+      });
+      step(10000, stopAct);
+    }
+    const BADGUY = `<svg viewBox="0 0 60 100" aria-hidden="true">
+      <path d="M22 70 L14 96 L4 96 M36 70 L46 94 L56 94" stroke="#2b2f36" stroke-width="9" stroke-linecap="round" fill="none"/>
+      <path d="M10 28 Q-6 46 4 62 Q16 72 24 56 Q28 38 18 30Z" fill="#8b8f96" stroke="#50545a" stroke-width="2"/>
+      <path d="M18 34 Q30 28 42 34 L44 72 L16 72Z" fill="#23262c"/><path d="M38 40 L52 52 M24 40 L12 34" stroke="#23262c" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="33" cy="19" r="17" fill="#15171b"/><rect x="24" y="12" width="26" height="10" rx="5" fill="#f1c9a5"/>
+      <circle cx="35" cy="18" r="2.2" fill="#111"/><circle cx="45" cy="18" r="2.2" fill="#111"/><path d="M28 12 L38 16 M50 12 L42 16" stroke="#111" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+    const A10 = `<svg viewBox="0 0 270 100" aria-hidden="true" stroke="#3c444d" stroke-width="2" stroke-linejoin="round">
+      <path d="M18 52 L6 12 L34 12 L48 50Z" fill="#6d7781"/>
+      <path d="M16 52 Q60 40 150 42 Q214 40 244 52 Q262 60 244 68 Q200 78 120 72 Q50 70 16 58Z" fill="#8e98a2"/>
+      <path d="M8 55 L62 53 L56 62 L12 61Z" fill="#6d7781"/>
+      <rect x="52" y="20" width="66" height="26" rx="13" fill="#78828c"/><ellipse cx="117" cy="33" rx="6" ry="12" fill="#2b3138"/><path d="M80 46 L92 46" stroke-width="8"/>
+      <path d="M118 62 L162 64 L126 94 L106 94Z" fill="#6d7781"/><path d="M112 84 h26 M118 74 h30" stroke="#2b3138" stroke-width="5" stroke-linecap="round"/>
+      <path d="M176 44 Q192 22 216 46Z" fill="#9fd8ff"/>
+      <path d="M244 62 h22" stroke="#2b3138" stroke-width="6" stroke-linecap="round"/>
+      <path d="M210 66 Q232 72 246 63 L240 62 L236 68 L231 63 L226 69 L221 64 L216 69Z" fill="#fff" stroke="#c8102e"/><circle cx="224" cy="55" r="3.5" fill="#fff"/><circle cx="225" cy="55" r="1.6" fill="#111"/>
+      <circle cx="146" cy="57" r="9" fill="#fff"/><path d="M146 49 l2.4 6 h6 l-5 4 l2 6 l-5.4 -4 l-5.4 4 l2 -6 l-5 -4 h6Z" fill="#1f3a68" stroke="none"/></svg>`;
+    function strikeAct(it) {
+      const p = panelOf(it.key), el = document.createElement('div'), W = innerWidth, H = innerHeight;
+      const h = Math.min(H * .3, W * .2), w = h * .6, jw = h * 2.7, to = centre(p.querySelector('.ttotal'));
+      const walk = to.x < W / 2 ? 1 : -1, face = -walk;   // he walks in from the nearer side; the jet comes from the other
+      el.innerHTML = `<div class="bob" style="--face:${walk}">${BADGUY}</div>`;
+      const step = startAct(it, el, 'strike', 11000, h);
+      const ground = $('.grand').getBoundingClientRect().top, x0 = walk > 0 ? -w : W + w, feet = ground - h;
+      tween(el, 5200, q => `translate(${x0 + (to.x - x0) * Math.min(1, q * 1.02) - w / 2}px, ${feet}px)`);
+      const jet = document.createElement('div'); jet.className = 'jet'; jet.style.setProperty('--h', h * .8 + 'px');
+      jet.innerHTML = A10;
+      const jW = h * .8 * 2.7, jH = h * .8, jetAt = (x, y, tilt) => `translate(${x - jW / 2}px, ${y - jH / 2}px) rotate(${tilt}deg) scaleX(${face})`;
+      // where it opens fire: up and back from him, nose down
+      const aim = { x: Math.min(W - jW / 2, Math.max(jW / 2, to.x - face * Math.min(h * 3, W * .3))), y: Math.max(jH, H * .3) };
+      const start = { x: face > 0 ? -jW : W + jW, y: H * .1 };
+      const nose = { x: aim.x + face * jW * .48, y: aim.y + jH * .25 }, hit = { x: to.x, y: ground - h * .55 };
+      step(3600, () => {
+        document.body.appendChild(jet); heist.bits.push(jet); sound('jet');
+        tween(jet, 1600, q => { const e = 1 - (1 - q) ** 2; return jetAt(start.x + (aim.x - start.x) * e, start.y + (aim.y - start.y) * q * q, face * 18 * q); });
+      });
+      step(5200, () => {
+        sound('brrt', Math.min(2, 1.15 * heist.pace));
+        const text = document.createElement('div'); text.className = 'brrt'; text.textContent = 'BRRRRRRRT!';
+        document.body.appendChild(text); heist.bits.push(text);
+        text.style.transform = `translate(${aim.x}px, ${Math.max(0, aim.y - jH)}px) translate(-50%, 0)`;
+        text.animate([{ translate: '0 0' }, { translate: '8px 5px' }, { translate: '-8px -4px' }], { duration: 90, iterations: 14 }).onfinish = () => text.remove();
+        const turn = Math.atan2(hit.y - nose.y, hit.x - nose.x);
+        for (let i = 0; i < 24; i++) {
+          const t = document.createElement('div'); t.className = 'tracer'; t.style.opacity = 0; document.body.appendChild(t); heist.bits.push(t);
+          const at = (x, y) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${turn}rad)`;
+          t.animate([{ transform: at(nose.x, nose.y), opacity: 1 }, { transform: at(hit.x + rnd(-w * .4, w * .4), hit.y + rnd(-h * .25, h * .35)), opacity: 1 }],
+            { duration: 220 * heist.pace, delay: i * 42 * heist.pace }).onfinish = () => t.remove();
+        }
+      });
+      step(6300, () => {
+        sound('crash');
+        for (let i = 0; i < 4; i++) {
+          const boom = document.createElement('div'); boom.className = 'boom'; boom.style.setProperty('--h', h * .8 + 'px'); boom.style.opacity = 0;
+          document.body.appendChild(boom); heist.bits.push(boom);
+          const at = s => `translate(${hit.x - h * .72 + (i ? rnd(-w, w) : 0)}px, ${hit.y - h * .72 + (i ? rnd(-h * .4, h * .2) : 0)}px) scale(${s})`;
+          boom.animate([{ transform: at(.15), opacity: 1 }, { offset: .4, transform: at(1), opacity: 1 }, { transform: at(1.35), opacity: 0 }],
+            { duration: 900 * heist.pace, delay: i * 130 * heist.pace, easing: 'ease-out' }).onfinish = () => boom.remove();
+        }
+      });
+      step(6600, () => {
+        el.style.visibility = 'hidden';
+        for (let i = 0; i < 16; i++) fly(i % 4 ? '$' : COIN, hit, { x: to.x + rnd(-h * .9, h * .9), y: to.y + rnd(-h * .3, h * .3) }, 900, i * 30);
+      });
+      step(6900, () => tween(jet, 1700, q => jetAt(aim.x + face * q * q * (W * .6 + jW), aim.y - q * (aim.y + jH), face * (18 - 45 * Math.min(1, q * 2.5)))));
+      step(7700, () => { deliver(); sound('fanfare'); effects(it.amount); marks(true); });
+      step(10500, stopAct);
+    }
+    const PLAY = { santa: santaHeist, grinch: grinchAct, rudolph: rudolphAct, plane: planeAct, strike: strikeAct };
+
+    /* ── Snowball fight: the lead changes hands and the other teams pelt the new leader ── */
+    let fightOn = true, fightSecs = 8, fight = null, lastFight = 0;
+    function queueFight(key) {   // next in line, so it plays as soon as whatever is on screen has finished
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].fight) queue.splice(i, 1);
+      queue.unshift({ fight: key });
+    }
+    function stopFight() {
+      if (!fight) return;
+      fight.timers.forEach(clearTimeout); fight.bits.forEach(x => x.remove()); fight = null;
+    }
+    function snowballFight(key) {
+      const target = panelOf(key), others = [...document.querySelectorAll('.panel')].filter(p => p !== target);
+      if (!target || !others.length) return;
+      stopFight(); lastFight = Date.now();
+      const pace = fightSecs / 8, faces = [...target.querySelectorAll('.face')], H = innerHeight;
+      fight = { timers: [], bits: [] };
+      const step = (ms, fn) => fight.timers.push(setTimeout(fn, ms * pace));
+      bigUntil = Math.max(bigUntil, Date.now() + 8000 * pace);   // plays alone: gifts wait
+      say(others[0], 'Snowball fight!', '', 2200 * pace / ANIM_K);
+      step(1300, () => say(target, 'Hey! Not the face!', '', 2400 * pace / ANIM_K));
+      const COUNT = 14 * others.length;
+      for (let i = 0; i < COUNT; i++) step(500 + i * (4200 / COUNT), () => {
+        const from = others[i % others.length], throwers = [...from.querySelectorAll('.face')];
+        const thrower = throwers[Math.floor(Math.random() * throwers.length)] || from.querySelector('.pic');
+        const victim = faces[Math.floor(Math.random() * faces.length)] || target.querySelector('.pic');
+        thrower.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], { duration: 260 * pace });
+        const a = centre(thrower), x = rnd(20, 80), y = rnd(18, 82), r = victim.getBoundingClientRect();
+        const b = { x: r.left + r.width * x / 100, y: r.top + r.height * y / 100 };
+        const ball = document.createElement('div'); ball.className = 'ball'; document.body.appendChild(ball); fight.bits.push(ball);
+        const lift = H * rnd(.12, .3), at = (q, s) => `translate(${a.x + (b.x - a.x) * q}px, ${a.y + (b.y - a.y) * q - lift * 4 * q * (1 - q)}px) translate(-50%, -50%) scale(${s})`;
+        ball.animate(Array.from({ length: 21 }, (_, j) => ({ transform: at(j / 20, .6 + j / 40) })), { duration: 700 * pace }).onfinish = () => {
+          ball.remove();
+          if (!fight) return;
+          const splat = document.createElement('i'); splat.className = 'splat';
+          splat.style.left = x + '%'; splat.style.top = y + '%'; splat.style.width = rnd(24, 40) + '%';
+          victim.appendChild(splat); fight.bits.push(splat);
+          if (i % 3 === 0) sound('splat');
+        };
+      });
+      step(900, () => react(target.querySelector('.pic'), true));
+      step(3400, () => react(target.querySelector('.pic'), true));
+      step(4800, () => others.forEach(p => react(p.querySelector('.pic'))));   // very pleased with themselves
+      step(6600, () => fight.bits.forEach(x => x.classList.add('melt')));
+      step(8000, stopFight);
+    }
+    $('#fightBtn').onclick = () => {
+      const panels = [...document.querySelectorAll('.panel')];
+      if (panels.length) { queueFight(soleLeader() || panels[Math.floor(Math.random() * panels.length)].dataset.key); pump(); }
+    };
+
+    /* ── The special amounts, listed in the footer. An amount keeps a "?" until someone has given it; then it shows
+       a little picture of what it does (not before the animation has had its turn). ── */
+    let menuOn = true, menuGiven = [], menuSig = '';
+    const art = (svg, box) => svg.replace(/viewBox="[^"]*"/, `viewBox="${box}"`);
+    const menuIcon = k => ({ santa: '🎅', snow: '❄️', grinch: art(GRINCH, '30 -10 90 90'), rudolph: art(REINDEER, '104 -12 78 76'),
+      plane: PLANE, strike: A10, hats: HAT.replace('class="hat"', ''), sixSeven: HAND })[k];
+    const keysFor = amount => {
+      const cents = Math.round(amount * 100);
+      return Object.entries({ ...ACTS, ...FX }).filter(([k, x]) => x.amount > 0 &&
+        (k === 'sixSeven' ? String(cents).includes(String(x.amount).replace('.', '')) : cents === Math.round(x.amount * 100))).map(([k]) => k);
+    };
+    function paintMenu() {
+      const waiting = new Set(queue.filter(q => q.amount).flatMap(q => keysFor(q.amount)));
+      if (heist && !heist.delivered) keysFor(heist.it.amount).forEach(k => waiting.add(k));
+      const rows = Object.entries({ ...ACTS, ...FX }).filter(([, x]) => x.amount > 0).sort((a, b) => a[1].amount - b[1].amount)
+        .map(([k, x]) => [k, x.amount, menuGiven.includes(k) && !waiting.has(k)]);
+      const sig = JSON.stringify([menuOn, rows]);
+      if (sig === menuSig) return;
+      menuSig = sig;
+      const half = Math.ceil(rows.length / 2);
+      const html = rows.map(([k, amount, got], i) => `<span class="${i < half ? 'a' : 'b'}">$${amount % 1 ? amount.toFixed(2) : amount}<i class="${got ? 'got' : ''}">${got ? menuIcon(k) : '?'}</i></span>`).join('');
+      document.querySelectorAll('.menu').forEach(m => { m.hidden = !menuOn || !rows.length; m.innerHTML = html; });
+    }
+
+    function celebrate(it) {
+      const p = panelOf(it.key); if (!p) return;
+      const now = Date.now();
+      if (it.act && (it.act !== 'santa' || document.querySelectorAll('.panel').length >= 3)) { lastBeat = now; PLAY[it.act](it); return; }
+      lastBeat = now;   // a gift restarts the quiet timer for jokes
+      activeUntil[it.key] = now + 2500 * ANIM_K;
+      const b = document.createElement('div'); b.className = 'bump num'; b.textContent = '+' + money(it.amount);
+      if (it.donor) { const f = document.createElement('span'); f.className = 'from'; f.textContent = 'from ' + it.donor; b.appendChild(f); }
+      p.appendChild(b); setTimeout(() => b.remove(), 2500 * ANIM_K);
+      react(p.querySelector('.pic'), it.big);
+      const from = shown[it.key] || 0;
+      shown[it.key] = r2(from + it.amount); shownCount[it.key] = (shownCount[it.key] || 0) + 1;
+      paintPanel(it.key, from); paintBoard();
+      sound(it.big ? 'fanfare' : 'chime');
+      activeUntil[it.key] = Math.max(activeUntil[it.key], now + effects(it.amount));
+      marks(true);
+      if (it.big) {
+        bigGiftComedy(p);
+        const rivals = document.querySelectorAll('.panel').length - 1;
+        bigUntil = Math.max(bigUntil, now + Math.max(3400, 300 + Math.max(0, rivals - 1) * 280 + 4500) * ANIM_K);
+      }
+    }
+
+    // a joke requested from Admin waits in the same queue, and plays alone like a big gift
+    async function queueJoke(id) {
+      if (!(PHR.joke || []).some(j => j.id === id)) await loadPhrases();   // just added or edited
+      queue.push({ joke: id });
+      pump();
+    }
+    function pump() {
+      if (finaleOn || jokeRunning || Date.now() < bigUntil) return;   // wait for the joke / big gift to finish
+      for (let i = 0; i < queue.length; ) {
+        const it = queue[i];
+        if (it.fight) {
+          if (i === 0 && !busy()) {   // skip it if the lead has changed again while it waited
+            queue.shift();
+            if (!soleLeader() || soleLeader() === it.fight) snowballFight(it.fight);
+          }
+          return;
+        }
+        if (it.joke) {
+          if (i === 0 && !busy()) { queue.shift(); showJoke(it.joke); }
+          return;
+        }
+        if (it.big || it.act) {   // a big gift (or a special act) goes alone, in order: start it once everything else has finished
+          if (i === 0 && !busy()) { queue.shift(); celebrate(it); }
+          return;
+        }
+        if ((activeUntil[it.key] || 0) > Date.now()) { i++; continue; }   // that team is still celebrating: next team
+        queue.splice(i, 1); celebrate(it);
+      }
+    }
+    setInterval(() => { pump(); paintMenu(); }, 200);
+
+    let inflight = null, again = false, restoredAt = null;
+    async function tick() {
+      if (inflight) { again = true; return inflight; }    // never overlap; re-run once if asked mid-flight
+      inflight = (async () => {
+        try {
+          const data = await api('GET', '/api/totals');
+          const restored = data.settings.restoredAt || 0;   // Admin restored a backup: start over, quietly
+          if (restoredAt !== null && restored !== restoredAt) return location.reload();
+          restoredAt = restored;
+          BIG_GIFT = Number(data.settings.bigGift) || 500;
+          menuOn = data.settings.menuOn !== false; menuGiven = data.specialsGiven || [];
+          fightOn = data.settings.fightOn !== false; fightSecs = Number(data.settings.fightSeconds) || 8;
+          $('#fightBtn').hidden = !fightOn;
+          for (const [k, act] of Object.entries({ ...ACTS, ...FX })) {
+            act.amount = data.settings[k + 'On'] === false ? 0 : Number(data.settings[k + 'Amount']) || 0; act.secs = Number(data.settings[k + 'Seconds']) || act.secs;
+            if (ACTS[k]) $('#' + k).hidden = !act.amount;
+          }
+          applySettings(data.settings);
+          lastData = data;
+          clockSkew = data.updated - Date.now();
+          const justResumed = applyAuction(data.settings);
+          render(data);
+          if (justResumed) cheer();
+          showRecap(data);
+          setLive(true);
+        } catch (e) { setLive(false); }
+      })();
+      await inflight; inflight = null;
+      if (again) { again = false; tick(); }
+    }
+    let streamOk = false;
+    function setLive(ok) {
+      const on = ok && streamOk;
+      $('#live').classList.toggle('stale', !on); $('#live span').textContent = on ? 'Live' : 'Reconnecting…';
+    }
+
+    /* ── Auction countdown ── */
+    let clockSkew = 0, auctionEndsAt = null, resumedAt;   // resumedAt stays undefined until the first load
+    let wasClosed, lastTick = 0;
+    function tickClock() {
+      const bar = $('#clockbar');
+      const left = auctionEndsAt ? auctionEndsAt - Date.now() - clockSkew : 0;
+      if (resumedAt !== undefined) {   // once loaded: the finale plays when it closes in front of us, not on a reload
+        const closed = !!auctionEndsAt && left <= 0;
+        if (closed && wasClosed === false) finale();
+        else if (!closed && wasClosed) stopFinale();
+        wasClosed = closed;
+      }
+      const since = Date.now() + clockSkew - resumedAt;   // the resume notice: 15 seconds, then a 1-second fade
+      const notice = !!resumedAt && since < 16000 && (!auctionEndsAt || left > 0);
+      bar.hidden = !auctionEndsAt && !notice;   // resumed with no time limit: the bar holds just the notice
+      $('#clockLbl').hidden = $('#clockTime').hidden = !auctionEndsAt;
+      $('#clockNote').hidden = !notice;
+      $('#clockNote').classList.toggle('fade', since >= 15000);
+      if (!auctionEndsAt) { bar.classList.remove('hurry'); return; }
+      const sec = Math.ceil(left / 1000);
+      if (sec >= 1 && sec <= 10 && sec !== lastTick) sound('tick');
+      lastTick = sec;
+      $('#clockLbl').textContent = left > 0 ? 'Time left' : 'Time’s up!';
+      $('#clockTime').textContent = left > 0 ? countdownStr(left) : '0:00';
+      bar.classList.toggle('hurry', left > 0 && left <= 60000);
+    }
+    setInterval(tickClock, 200);
+    function applyAuction(s) {
+      auctionEndsAt = s.auctionEndsAt;
+      const justResumed = resumedAt !== undefined && s.auctionResumedAt && s.auctionResumedAt !== resumedAt;
+      resumedAt = s.auctionResumedAt;
+      tickClock();
+      return justResumed;
+    }
+    // the auction is back on: every team cheers and confetti flies
+    const CHEERS = ['We’re back!', 'Woo-hoo!!', 'More time!', 'Let’s GO!', 'Hooray!', 'Yesss!'];
+    function cheer() {
+      cancelJoke();
+      const cheers = CHEERS.slice().sort(() => Math.random() - .5);
+      document.querySelectorAll('.panel').forEach((p, i) => {
+        clearPanel(p);
+        later(p, i * 150, () => { say(p, cheers[i % cheers.length], 'win', 3800); react(p.querySelector('.pic'), true); });
+        later(p, 3000 + i * 150, () => react(p.querySelector('.pic'), true));
+      });
+      bigUntil = Date.now() + 6000 * ANIM_K;   // new gifts wait until the cheering is over
+      lastBeat = Date.now();
+      confetti();
+    }
+    function confetti() {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      $('#confetti')?.remove();
+      const cv = document.createElement('canvas'); cv.id = 'confetti'; document.body.appendChild(cv);
+      const cx = cv.getContext('2d'), W = cv.width = innerWidth, H = cv.height = innerHeight;
+      const cols = ['#ff3b4f', '#ffd166', '#2ee59d', '#4db8ff', '#ff8a3d', '#fff'], unit = H / 100;
+      // thrown inward from both sides, plus a shower from the top; wider screens get more
+      const bits = Array.from({ length: Math.min(Math.round(W / 3), 1500) }, (_, i) => {
+        const side = i % 3;
+        return { x: side === 0 ? 0 : side === 1 ? W : rnd(0, W), y: side === 2 ? rnd(-H, 0) : rnd(H * .45, H * .9),
+          vx: side === 0 ? rnd(.2, 1) * W / 120 : side === 1 ? -rnd(.2, 1) * W / 120 : rnd(-1, 1) * unit * .3,
+          vy: side === 2 ? rnd(.3, .8) * unit : -rnd(.8, 2.4) * unit,
+          w: rnd(.7, 1.5) * unit, h: rnd(.4, .9) * unit, a: rnd(0, 6.3), s: rnd(-.25, .25), c: cols[i % cols.length] };
+      });
+      const start = performance.now(), dur = 6000 * ANIM_K;
+      let prev = start;
+      (function frame(now) {
+        if (!cv.isConnected) return;
+        const t = now - start, dt = Math.min((now - prev) / 16.7, 3); prev = now;
+        cx.clearRect(0, 0, W, H);
+        cx.globalAlpha = Math.max(0, Math.min(1, (dur - t) / (dur * .25)));
+        for (const b of bits) {
+          b.vx *= Math.pow(.985, dt); b.vy = Math.min(b.vy + unit * .035 * dt, unit * .55);
+          b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.s * dt;
+          cx.save(); cx.translate(b.x, b.y); cx.rotate(b.a); cx.scale(1, Math.cos(b.a * 2));
+          cx.fillStyle = b.c; cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cx.restore();
+        }
+        if (t < dur) requestAnimationFrame(frame); else cv.remove();
+      })(start);
+    }
+
+    /* ── Test controls (shown while Test mode is on in Admin) ── */
+    let simTimer = null;
+    function applySettings(s) {
+      document.title = s.title || 'Live Dashboard';
+      $('#ttitle').textContent = s.title || '';
+      const k = Math.min(Math.max((Number(s.animSeconds) || 2.5) / 2.5, 0.2), 8);
+      if (k !== ANIM_K) { ANIM_K = k; document.documentElement.style.setProperty('--k', k); }
+      const gs = (Number(s.groupScale) || 100) / 100;
+      if (gs !== groupScale) { groupScale = gs; fitGroups(); }
+      $('#testbar').hidden = !s.testMode;   // always shown in test mode; turn test mode off in Admin to hide it
+      if (!s.testMode && simTimer) stopSim();
+      soundOn = !!s.sounds; if (soundOn) audio(); soundButton();
+      const every = Number(s.milestoneEvery) || 0, g = Number(s.goal) || 0;
+      if (every !== mileEvery || g !== goal) { mileEvery = every; goal = g; paintGoal(); marks(false); }
+      if (s.hatsOn === false) stopHats();
+      if (s.sixSevenOn === false) stopSixSeven();
+    }
+    async function testGift(big, act) {
+      try { await api('POST', '/api/test/donation', { big, act }); }
+      catch (e) { toast(errMsg(e), 'err', 4000); if (simTimer) stopSim(); }
+    }
+    function stopSim() { clearInterval(simTimer); simTimer = null; $('#sim').textContent = '▶ Simulate gifts'; $('#sim').classList.remove('on'); }
+    $('#sim').onclick = () => {
+      if (simTimer) return stopSim();
+      testGift(false); simTimer = setInterval(() => testGift(false), 2500);
+      $('#sim').textContent = '■ Stop simulating'; $('#sim').classList.add('on');
+    };
+    $('#big').onclick = () => testGift(true);
+    Object.keys(ACTS).forEach(k => { $('#' + k).onclick = () => testGift(false, k); });
+    $('#clear').onclick = async () => {
+      if (simTimer) stopSim();
+      try { const r = await api('POST', '/api/test/clear'); toast(`Cleared ${r.deleted} test gift(s)`, 'ok'); }
+      catch (e) { toast(errMsg(e), 'err'); }
+    };
+
+    /* string lights */
+    {
+      const cols = ['#ff3b4f', '#ffd166', '#2ee59d', '#4db8ff', '#ff8a3d'];
+      const n = Math.max(12, Math.round(innerWidth / 70));
+      $('#lights').innerHTML = Array.from({ length: n }, (_, i) =>
+        `<i style="--b:${cols[i % cols.length]};--d:${(i % 5) * -0.45}s"></i>`).join('');
+    }
+
+    /* gentle snowfall */
+    {
+      const cv = $('#snow'), cx = cv.getContext('2d');
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let W = 0, H = 0, flakes = [], extra = [], hardUntil = 0;
+      const flake = y => ({ x: Math.random() * W, y, r: 1.5 + Math.random() * 4, v: 2 + Math.random() * 4, w: Math.random() * 6.28 });
+      blizzard = ms => {
+        if (still) return;
+        hardUntil = Date.now() + ms;
+        if (!extra.length) extra = Array.from({ length: Math.min(Math.round(W * H / 2500), 2000) }, () => flake(-Math.random() * H));
+        cv.classList.add('hard');
+      };
+      function size() {
+        W = cv.width = innerWidth; H = cv.height = innerHeight;
+        const n = Math.round(W * H / 9000);
+        flakes = Array.from({ length: Math.min(n, 700) }, () => ({ x: Math.random() * W, y: Math.random() * H,
+          r: .6 + Math.random() * 2.2, v: .25 + Math.random() * .8, w: Math.random() * 6.28 }));
+      }
+      function frame() {
+        cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.8)'; cx.beginPath();
+        for (const f of flakes) {
+          if (!still) { f.y += f.v; f.w += .01; f.x += Math.sin(f.w) * .3; if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; } }
+          cx.moveTo(f.x, f.y); cx.arc(f.x, f.y, f.r, 0, 6.29);
+        }
+        // the blizzard: keeps falling until its time is up, then the last flakes leave the screen
+        if (extra.length) {
+          const on = Date.now() < hardUntil;
+          extra = extra.filter(f => {
+            f.y += f.v; f.w += .03; f.x += Math.sin(f.w) * 1.2 + .8;
+            if (f.x > W) f.x -= W;
+            if (f.y > H + 5) { if (!on) return false; f.y = -5; }
+            cx.moveTo(f.x, f.y); cx.arc(f.x, f.y, f.r, 0, 6.29);
+            return true;
+          });
+          if (!extra.length) cv.classList.remove('hard');
+        }
+        cx.fill();
+        if (!still) requestAnimationFrame(frame);
+      }
+      addEventListener('resize', size); size(); frame();
+    }
+
+    keepAwake();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
+    live(d => {
+      if (d && d.what === 'phrases') loadPhrases();
+      else if (d && d.what === 'playJoke') queueJoke(d.id);   // Admin pressed "Play now"
+      else tick();
+    }, ok => { streamOk = ok; setLive(ok); if (ok) tick(); }, '/api/events?dashboard=1');
+    setInterval(tick, POLL_MS);
+    loadPhrases(); tick();
+  </script>
+</body>
+</html>

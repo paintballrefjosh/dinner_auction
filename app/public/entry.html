@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add Donation</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  .duptext { font-size: 18px; line-height: 1.45; margin: 0 0 18px; }
+  .dupact { flex-wrap: wrap; gap: 10px; }
+  .dupact .btn { flex: 1 1 200px; min-height: 52px; }
+  html, body { overflow-x: clip; }   /* reaction sparkles on the edge circles must not make the page scroll sideways */
+  main { max-width: 860px; margin: 0 auto; padding: 20px 20px 96px; }
+  .teams { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 16px; margin-bottom: 14px; }
+  .teams.invalid .team .ring { box-shadow: 0 0 0 3px var(--err); }
+  .team { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; touch-action: manipulation; }
+  .team .ring { width: min(30vw, 190px); aspect-ratio: 1; border-radius: 50%; padding: 6px; background: #fff;
+    box-shadow: 0 2px 10px rgba(0,0,0,.08); transition: transform .12s, box-shadow .12s; position: relative; margin-top: 18px; }
+  .team .ring::before { content: ""; position: absolute; left: 50%; top: -16px; transform: translateX(-50%); width: 24%; height: 18px;
+    border-radius: 5px 5px 2px 2px; background: linear-gradient(90deg, #a87a1c, #f1d27a 45%, #a87a1c); z-index: 1; }
+  .team .name { font-weight: 800; font-size: 18px; text-align: center; line-height: 1.15; }
+  .team:active .ring { transform: scale(.96); }
+  .team.selected .ring { box-shadow: 0 0 0 6px var(--gold), 0 0 0 10px var(--c), 0 12px 30px rgba(0,0,0,.2); transform: scale(1.03); }
+  .team.selected .ring::after { content: "✓"; position: absolute; right: 2%; bottom: 2%; width: 26%; aspect-ratio: 1; border-radius: 50%;
+    background: var(--gold); color: var(--pine); display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: clamp(16px, 3vw, 28px); border: 4px solid #fff; }
+  .team.dim { opacity: .5; }
+
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pills button { border: 2px solid var(--line); background: #fff; border-radius: 999px; padding: 10px 16px; font-weight: 700; min-height: 48px; font-size: 16px; }
+  .pills button.on { border-color: var(--c); background: var(--c); color: #fff; }
+
+  .ta { position: relative; }
+  .ta-list { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: #fff; border: 2px solid var(--line);
+    border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.18); overflow: hidden; }
+  .ta-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: #fff;
+    padding: 14px 16px; min-height: 56px; border-bottom: 1px solid var(--line); font-size: 18px; }
+  .ta-item:last-child { border-bottom: 0; }
+  .ta-item.on, .ta-item:hover { background: #fdf3dc; }
+  .ta-item b { font-weight: 750; }
+  .ta-item small { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .ta-item.new { color: var(--accent); font-weight: 700; }
+  .dhint { min-height: 22px; margin-top: 6px; font-size: 15px; font-weight: 650; }
+  .dhint.found { color: var(--ok); }
+  .dhint.new { color: #9a6a00; }
+
+  .add { width: 100%; min-height: 76px; font-size: 24px; font-weight: 800; border-radius: 18px;
+    background: linear-gradient(180deg, #c8183a, #9c0f27); color: #fff; box-shadow: 0 8px 20px rgba(179,18,46,.35), inset 0 -3px 0 rgba(0,0,0,.15);
+    border: 2px solid var(--gold); touch-action: manipulation; }
+  .add:disabled { opacity: .6; }
+  .closed { background: #fdecea; border: 2px solid var(--err); color: var(--err); border-radius: 14px; padding: 14px 16px; margin: 0 0 18px; font-size: 20px; font-weight: 800; text-align: center; }
+  .hint { min-height: 24px; margin: 10px 0 0; color: var(--err); font-weight: 650; text-align: center; }
+
+  .recent { margin-top: 34px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .disclosure { border: 0; background: none; font-weight: 700; color: var(--muted); font-size: 17px; padding: 10px 0; min-height: 44px; }
+  .disclosure .caret { display: inline-block; transition: transform .15s; }
+  .disclosure[aria-expanded="true"] .caret { transform: rotate(90deg); }
+  .rlist { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .ritem { display: grid; grid-template-columns: 70px 1fr auto 24px; gap: 12px; align-items: center; width: 100%;
+    text-align: left; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: #fff; min-height: 60px; }
+  .ritem:last-child { border-bottom: 0; }
+  .ritem .t { color: var(--muted); font-size: 14px; }
+  .ritem .d { font-weight: 700; font-size: 17px; }
+  .ritem .s { color: var(--muted); font-size: 14px; }
+  .ritem .a { font-weight: 800; font-size: 18px; }
+  .ritem .chev { color: #98a2b3; }
+  .rempty { padding: 18px; color: var(--muted); text-align: center; }
+  @media (max-width: 560px) { .team .name { font-size: 15px; } .teams { gap: 10px; } }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/" title="Back to the main page">Add Donation</a>
+    <nav class="nav" id="nav" aria-label="Pages">
+      <a class="chip" href="/">🏠 Home</a>
+      <a class="chip on" aria-current="page" href="/entry">📝 Entry</a>
+      <a class="chip" href="/cashier">💵 Cashier</a>
+      <a class="chip" href="/dashboard">📺 Dashboard</a>
+      <a class="chip" href="/admin">⚙️ Admin</a>
+    </nav>
+  </header>
+  <button id="staffBtn" class="whoami" type="button" title="Tap to change who is collecting on this device">👤 <span class="wl">Collector</span> <span id="staffName" class="wn">Set your name</span></button>
+  <div class="stripe"></div>
+
+  <main>
+    <div id="closedNote" class="closed" role="alert" hidden>⏱ Time is up — no more gifts can be entered.</div>
+    <div class="label">Who is this gift for?</div>
+    <div id="teams" class="teams"><div style="color:var(--muted);padding:30px 0">Loading…</div></div>
+
+    <div class="field" id="fDonor"><span>Donor name *</span>
+      <div class="ta">
+        <input id="donor" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="donorList" placeholder="Start typing to find a donor…">
+        <div id="donorList" class="ta-list" role="listbox" hidden></div>
+      </div>
+      <div id="donorHint" class="dhint" aria-live="polite"></div>
+    </div>
+    <label class="field" id="fAmount"><span>Amount *</span>
+      <div class="money"><b>$</b><input id="amount" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0"></div>
+    </label>
+    <label class="field"><span>Notes (optional)</span>
+      <textarea id="notes" rows="2" autocapitalize="sentences"></textarea>
+    </label>
+
+    <button id="addBtn" class="add">Add Donation</button>
+    <div id="formMsg" class="hint"></div>
+
+    <section class="recent">
+      <button id="recentToggle" class="disclosure" aria-expanded="false"><span class="caret">▸</span> Edit recent</button>
+      <div id="recentPanel" hidden></div>
+    </section>
+  </main>
+
+  <div id="dupModal" class="overlay" hidden>
+    <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="dupTitle" aria-describedby="dupText">
+      <h2 id="dupTitle">Already entered?</h2>
+      <p id="dupText" class="duptext"></p>
+      <div class="actions dupact">
+        <button id="dupAgain" class="btn" type="button">It's a new gift · add it</button>
+        <button id="dupSkip" class="btn btn-primary" type="button">Already in · don't add</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="staffModal" class="overlay" hidden>
+    <div class="sheet">
+      <h2>Who's collecting gifts on this device?</h2>
+      <label class="field"><span>Your name</span><input id="staffInput" type="text" autocapitalize="words" autocomplete="off"></label>
+      <div class="actions"><span></span><button id="staffSave" class="btn btn-primary">Save</button></div>
+    </div>
+  </div>
+
+  <div id="editModal" class="overlay" hidden>
+    <div class="sheet">
+      <h2>Edit gift</h2>
+      <div class="label">Credit to</div>
+      <div id="eTargets" class="pills" style="margin-bottom:16px"></div>
+      <label class="field"><span>Donor name *</span><input id="eDonor" type="text" autocapitalize="words" autocomplete="off" autocorrect="off"></label>
+      <label class="field"><span>Amount *</span><div class="money"><b>$</b><input id="eAmount" type="text" inputmode="decimal" autocomplete="off"></div></label>
+      <label class="field"><span>Notes</span><textarea id="eNotes" rows="2"></textarea></label>
+      <div class="actions">
+        <button id="eDelete" class="btn btn-danger">Delete</button>
+        <div class="right"><button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn btn-primary">Save</button></div>
+      </div>
+    </div>
+  </div>
+
+<script src="/common.js"></script>
+<script>
+  let RECIPIENTS = [];
+  let selected = '';        // recipient key (g:1 / p:2)
+  let target = '';          // where the gift is credited: the selected recipient's key
+  let busy = false, pendingId = null;
+  let recentOpen = false, recentTimer = null, RECENT = [];
+  let editing = null, editTarget = '';
+  const els = { teams: $('#teams'), donor: $('#donor'), amount: $('#amount'), notes: $('#notes'), add: $('#addBtn'), msg: $('#formMsg') };
+
+  /* ── Auction timer: no new gifts once time is up (the server enforces it too) ── */
+  let endsAt = null, clockSkew = 0, closed = false;
+  function checkClosed() {
+    closed = !!endsAt && Date.now() + clockSkew >= endsAt;
+    $('#closedNote').hidden = !closed;
+    if (!busy) { els.add.disabled = closed; els.add.textContent = closed ? 'Entries are closed' : 'Add Donation'; }
+  }
+  setInterval(checkClosed, 500);
+
+  /* ── Collector name ── */
+  const staff = () => store.get('staff') || '';
+  function showStaff() { $('#staffName').textContent = staff() || 'Set your name'; $('#staffBtn').classList.toggle('unset', !staff()); }
+  function openStaff() { $('#staffInput').value = staff(); $('#staffModal').hidden = false; setTimeout(() => $('#staffInput').focus(), 50); }
+  $('#staffBtn').onclick = openStaff;
+  $('#staffSave').onclick = () => {
+    const v = $('#staffInput').value.trim();
+    if (!v) { $('#staffInput').focus(); return; }
+    store.set('staff', v); showStaff(); $('#staffModal').hidden = true;
+  };
+  $('#staffInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#staffSave').click(); });
+
+  /* ── Recipients ── */
+  function renderTeams() {
+    if (!RECIPIENTS.length) { els.teams.innerHTML = '<div style="color:var(--err)">No pastors yet — add them on the Admin page.</div>'; return; }
+    els.teams.style.setProperty('--n', Math.min(RECIPIENTS.length, 4));
+    els.teams.innerHTML = RECIPIENTS.map((t, i) => `
+      <button class="team ${selected === t.key ? 'selected' : selected ? 'dim' : ''}" data-key="${t.key}" style="--c:${teamColor(t, i)}">
+        <div class="ring">${facesHtml(t, i, 'clamp(28px,6vw,56px)')}</div>
+        <div class="name">${esc(t.name)}</div>
+      </button>`).join('');
+  }
+  els.teams.addEventListener('click', e => {
+    const b = e.target.closest('.team'); if (!b) return;
+    selected = b.dataset.key === selected ? '' : b.dataset.key;
+    target = selected;
+    els.teams.classList.remove('invalid'); pendingId = null; els.msg.textContent = ''; renderTeams();
+    if (selected) react($$('.team', els.teams).find(x => x.dataset.key === selected));
+  });
+  /* ── Donor lookup ── */
+  let matches = [], hi = -1, lookupTimer = null, lookupSeq = 0;
+  function donorHint() {
+    const v = els.donor.value.trim(), h = $('#donorHint');
+    if (!v) { h.textContent = ''; h.className = 'dhint'; return; }
+    const m = matches.find(x => normName(x.name) === normName(v));
+    if (m) { h.textContent = `✓ Returning donor · ${m.count} gift${m.count === 1 ? '' : 's'} · ${money(m.total)}`; h.className = 'dhint found'; }
+    else { h.textContent = '＋ New donor — will be added when you save'; h.className = 'dhint new'; }
+  }
+  function renderMatches() {
+    const list = $('#donorList'), v = els.donor.value.trim();
+    const exact = matches.some(x => normName(x.name) === normName(v));
+    const items = matches.map((m, i) => `<button type="button" class="ta-item ${i === hi ? 'on' : ''}" data-i="${i}" role="option">
+      <b>${esc(m.name)}</b><small>${m.count} gift${m.count === 1 ? '' : 's'} · ${money(m.total)}</small></button>`);
+    if (v && !exact && matches.length) items.push(`<button type="button" class="ta-item new ${hi === matches.length ? 'on' : ''}" data-i="new">＋ New donor “${esc(v)}”</button>`);
+    list.innerHTML = items.join('');
+    const open = !!(matches.length && document.activeElement === els.donor);
+    list.hidden = !open; els.donor.setAttribute('aria-expanded', open);
+    donorHint();
+  }
+  async function lookup() {
+    const v = els.donor.value.trim(), seq = ++lookupSeq;
+    if (!v) { matches = []; renderMatches(); return; }
+    try {
+      const res = await api('GET', '/api/donors?q=' + encodeURIComponent(v));
+      if (seq !== lookupSeq) return;
+      matches = res; hi = -1; renderMatches();
+    } catch (e) { /* offline: just let them type */ }
+  }
+  function pickDonor(i) {
+    if (i !== 'new' && matches[i]) els.donor.value = matches[i].name;
+    $('#donorList').hidden = true; els.donor.setAttribute('aria-expanded', 'false');
+    donorHint(); els.amount.focus();
+  }
+  els.donor.addEventListener('input', () => { clearTimeout(lookupTimer); lookupTimer = setTimeout(lookup, 150); donorHint(); });
+  els.donor.addEventListener('focus', () => { if (els.donor.value.trim()) lookup(); });
+  els.donor.addEventListener('blur', () => setTimeout(() => { $('#donorList').hidden = true; els.donor.setAttribute('aria-expanded', 'false'); }, 150));
+  els.donor.addEventListener('keydown', e => {
+    const n = $$('.ta-item', $('#donorList')).length, open = !$('#donorList').hidden;
+    if (e.key === 'ArrowDown' && open) { e.preventDefault(); hi = (hi + 1) % n; renderMatches(); }
+    else if (e.key === 'ArrowUp' && open) { e.preventDefault(); hi = (hi - 1 + n) % n; renderMatches(); }
+    else if (e.key === 'Escape') { $('#donorList').hidden = true; }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && hi >= 0) pickDonor(hi < matches.length ? hi : 'new'); else pickDonor('new'); }
+  });
+  $('#donorList').addEventListener('mousedown', e => e.preventDefault());   // keep focus in the input
+  $('#donorList').addEventListener('click', e => {
+    const b = e.target.closest('.ta-item'); if (!b) return;
+    pickDonor(b.dataset.i === 'new' ? 'new' : Number(b.dataset.i));
+  });
+
+  /* ── Form ── */
+  [els.donor, els.amount, els.notes].forEach(el => el.addEventListener('input', () => {
+    pendingId = null;
+    if (el === els.amount) sanitizeAmount(el);
+    el.closest('.field') && el.closest('.field').classList.remove('invalid');
+    els.msg.textContent = '';
+  }));
+  els.amount.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); els.amount.blur(); } });
+
+  /* ── Possible double entry: the server refuses a same-donor, same-amount pledge from the last few minutes
+     until the volunteer says it really is a second gift ── */
+  function askDuplicate(d, donor, amount) {
+    const ago = d.minutesAgo < 1 ? 'just now' : d.minutesAgo === 1 ? '1 minute ago' : d.minutesAgo + ' minutes ago';
+    $('#dupText').innerHTML = `<b>${esc(donor)}</b> · <b>${esc(money(amount))}</b> for <b>${esc(d.targetName || '—')}</b> was entered ${ago}`
+      + (d.collector ? ` by <b>${esc(d.collector)}</b>` : '') + (d.paid ? ' and is already paid' : '') + '.';
+    $('#dupModal').hidden = false;
+    setTimeout(() => $('#dupSkip').focus(), 50);
+  }
+  function clearForm() {
+    els.donor.value = ''; els.amount.value = ''; els.notes.value = ''; matches = []; donorHint();
+    selected = ''; target = ''; pendingId = null; renderTeams();
+  }
+  $('#dupAgain').onclick = () => { $('#dupModal').hidden = true; submit(true); };
+  $('#dupSkip').onclick = () => { $('#dupModal').hidden = true; clearForm(); toast('Not added — it was already in', ''); };
+  closeOnEscape($('#dupModal'), () => { $('#dupModal').hidden = true; });
+
+  async function submit(allowDuplicate) {
+    if (busy || closed) return;
+    allowDuplicate = allowDuplicate === true;
+    if (!staff()) { openStaff(); return; }
+    const donor = els.donor.value.trim(), amount = parseAmt(els.amount.value), missing = [];
+    if (!target) { missing.push('who it’s for'); els.teams.classList.add('invalid'); }
+    if (!donor) { missing.push('donor name'); $('#fDonor').classList.add('invalid'); }
+    if (!amount) { missing.push('amount'); $('#fAmount').classList.add('invalid'); }
+    if (missing.length) { els.msg.textContent = 'Please add: ' + missing.join(', '); return; }
+    busy = true; els.add.disabled = true; els.add.textContent = 'Saving…';
+    pendingId = pendingId || uid();
+    const label = (targetsOf(RECIPIENTS).find(t => t.key === target) || {}).label || '';
+    try {
+      await api('POST', '/api/donations', { id: pendingId, collector: staff(), target, donor, amount, notes: els.notes.value.trim(), allowDuplicate });
+      toast(`✓ ${money(amount)} · ${donor} → ${label}`, 'ok');
+      clearForm();
+      if (recentOpen) loadRecent();
+    } catch (e) {
+      if (e.status === 409 && e.data && e.data.duplicate) { els.msg.textContent = ''; askDuplicate(e.data.duplicate, donor, amount); return; }
+      if (e.data && e.data.closed) { toast(errMsg(e), 'err', 4500); els.msg.textContent = 'Not saved — time is up.'; loadState(); return; }
+      toast('Not saved — ' + errMsg(e), 'err', 4500);
+      els.msg.textContent = 'Not saved. Check the connection and tap Add Donation again.';
+    } finally {
+      busy = false; els.add.disabled = false; els.add.textContent = 'Add Donation'; checkClosed();
+    }
+  }
+  els.add.onclick = () => submit();
+
+  /* ── Recent (hidden by default for privacy) ── */
+  function setRecent(open) {
+    recentOpen = open;
+    $('#recentToggle').setAttribute('aria-expanded', open);
+    $('#recentPanel').hidden = !open;
+    clearTimeout(recentTimer);
+    if (open) { loadRecent(); recentTimer = setTimeout(() => setRecent(false), 90 * 1000); }
+    else $('#recentPanel').innerHTML = '';
+  }
+  $('#recentToggle').onclick = () => setRecent(!recentOpen);
+  async function loadRecent() {
+    const panel = $('#recentPanel');
+    if (!RECENT.length) panel.innerHTML = '<div class="rempty">Loading…</div>';
+    try {
+      RECENT = await api('GET', '/api/donations?limit=15');
+      if (!recentOpen) return;
+      panel.innerHTML = RECENT.length ? '<div class="rlist">' + RECENT.map(r => `
+        <button class="ritem" data-id="${esc(r.id)}">
+          <span class="t">${esc(timeStr(r.ts))}</span>
+          <span><div class="d">${esc(r.donor)}</div><div class="s">${esc(r.targetName)}${r.collector ? ' · ' + esc(r.collector) : ''}${r.editedAt ? ' · edited' : ''}${r.paid ? ' · paid' : ''}</div></span>
+          <span class="a num">${money(r.amount)}</span><span class="chev">›</span>
+        </button>`).join('') + '</div>' : '<div class="rempty">No gifts yet.</div>';
+    } catch (e) { panel.innerHTML = '<div class="rempty">Couldn’t load recent gifts: ' + esc(errMsg(e)) + '</div>'; }
+  }
+  $('#recentPanel').addEventListener('click', e => {
+    const b = e.target.closest('.ritem'); if (!b) return;
+    const r = RECENT.find(x => x.id === b.dataset.id); if (r) openEdit(r);
+  });
+
+  /* ── Edit ── */
+  function renderEditTargets() {
+    $('#eTargets').innerHTML = targetsOf(RECIPIENTS).map(t =>
+      `<button data-t="${t.key}" class="${t.key === editTarget ? 'on' : ''}" style="--c:${t.color}">${esc(t.label)}</button>`).join('');
+  }
+  $('#eTargets').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { editTarget = b.dataset.t; renderEditTargets(); } });
+  $('#eAmount').addEventListener('input', e => sanitizeAmount(e.target));
+  function openEdit(r) {
+    editing = r; editTarget = r.recipientKey;
+    $('#eDonor').value = r.donor; $('#eAmount').value = r.amount; $('#eNotes').value = r.notes || '';
+    const del = $('#eDelete'); del.classList.remove('armed'); del.textContent = 'Delete';
+    renderEditTargets();
+    $('#editModal').hidden = false;
+    clearTimeout(recentTimer);
+  }
+  function closeEdit() { $('#editModal').hidden = true; editing = null; if (recentOpen) setRecent(true); }
+  closeOnEscape($('#editModal'), closeEdit);
+  $('#eCancel').onclick = closeEdit;
+  $('#eSave').onclick = async () => {
+    if (!editing) return;
+    const donor = $('#eDonor').value.trim(), amount = parseAmt($('#eAmount').value);
+    if (!donor) { toast('Donor name is required', 'err'); return; }
+    if (!amount) { toast('Enter an amount greater than $0', 'err'); return; }
+    const btn = $('#eSave'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await api('PATCH', '/api/donations/' + encodeURIComponent(editing.id), { donor, amount, target: editTarget, notes: $('#eNotes').value.trim(), editedBy: staff() });
+      toast('✓ Gift updated', 'ok'); closeEdit();
+    } catch (e) { toast('Not saved — ' + errMsg(e), 'err', 4500); }
+    finally { btn.disabled = false; btn.textContent = 'Save'; }
+  };
+  $('#eDelete').onclick = async () => {
+    const del = $('#eDelete');
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Tap again to delete'; return; }
+    del.disabled = true;
+    try { await api('DELETE', '/api/donations/' + encodeURIComponent(editing.id)); toast('Gift deleted', 'ok'); closeEdit(); }
+    catch (e) { toast('Not deleted — ' + errMsg(e), 'err', 4500); }
+    finally { del.disabled = false; }
+  };
+
+  /* ── Start ── */
+  async function loadState() {
+    try {
+      const s = await api('GET', '/api/state');
+      RECIPIENTS = s.recipients;
+      endsAt = s.settings.auctionEndsAt; clockSkew = s.now - Date.now(); checkClosed();
+      if (selected && !RECIPIENTS.some(r => r.key === selected)) { selected = ''; target = ''; }
+      renderTeams();
+    } catch (e) { els.teams.innerHTML = '<div style="color:var(--err)">Couldn’t load: ' + esc(errMsg(e)) + '</div>'; }
+  }
+  showStaff();
+  if (!staff()) openStaff();
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadState(); } });
+  loadState();
+  live(d => { if (d.what === 'roster' || d.what === 'settings') loadState(); else if (recentOpen && $('#editModal').hidden) loadRecent(); });
+</script>
+</body>
+</html>

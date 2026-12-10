@@ -1,0 +1,19 @@
+# secrets: only the example is committed
+.env
+.env.*
+!.env.example
+
+# database copies: real donor names and amounts
+backups/*
+!backups/.gitkeep
+*.sql
+*.sql.gz
+
+node_modules/
+*.log
+
+# editor and tool files
+.claude/
+.vscode/
+.idea/
+.DS_Store

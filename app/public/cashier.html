@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cashier</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  .stats { display: flex; gap: 22px; font-size: 15px; color: rgba(255,255,255,.7); flex-wrap: wrap; }
+  .stats b { color: #fff; font-size: 18px; display: block; }
+  .who b { color: var(--ink, #1f2937); font-weight: 700; }
+  /* keep the name pill clear of the checkout bar where they would overlap */
+  @media (max-width: 1140px) { body:has(#cart:not([hidden])) .whoami { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 128px); } }
+  .login { max-width: 420px; margin: 8vh auto; padding: 0 16px; }
+  .lcard { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .lcard h2 { margin: 0 0 4px; font-family: var(--festive); color: var(--pine); font-size: 30px; }
+  .lcard .sub { margin: 0 0 14px; color: var(--muted); }
+  .tools { max-width: 1100px; margin: 0 auto; padding: 16px 20px 6px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .search { flex: 1 1 260px; border: 2px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 50px; background: #fff; outline: none; font-size: 18px; }
+  .search:focus { border-color: var(--accent); }
+  .seg { display: inline-flex; background: #e9ecf1; border-radius: 12px; padding: 4px; }
+  .seg button { border: 0; background: transparent; padding: 9px 14px; border-radius: 9px; font-weight: 700; font-size: 15px; color: var(--muted); min-height: 42px; }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .export { border: 2px solid var(--pine); color: var(--pine); background: #fff; border-radius: 12px; padding: 10px 16px; min-height: 50px; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+  .export svg { width: 18px; height: 18px; }
+  select.sel { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 50px; background: #fff; font-size: 16px; font-weight: 600; }
+
+  .list { max-width: 1100px; margin: 0 auto; padding: 8px 20px 140px; }
+  .group { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin: 12px 0; overflow: hidden; }
+  .ghead { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: #fbf8f2; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .ghead .gname { font-weight: 800; font-size: 20px; color: var(--pine); flex: 1; min-width: 160px; }
+  .ghead .gtot { text-align: right; font-size: 14px; color: var(--muted); }
+  .ghead .gtot b { display: block; font-size: 20px; color: var(--ink); }
+  .ghead .gtot .due { color: var(--err); font-weight: 700; }
+  .ghead .gtot .done { color: var(--ok); font-weight: 700; }
+  .payall { border: 2px solid var(--ok); color: var(--ok); background: #fff; border-radius: 10px; padding: 8px 12px; font-weight: 800; font-size: 14px; min-height: 44px; }
+
+  .gift { display: grid; grid-template-columns: 168px 1fr auto; gap: 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #fff; }
+  .gift:last-child { border-bottom: 0; }
+  .flat .gift { border: 1px solid var(--line); border-radius: 14px; margin: 8px 0; }
+  .gift.paid { background: #f3fbf6; }
+  .gift.incart { background: #fdf3dc; }
+  .gift .gd { font-weight: 750; font-size: 18px; }
+  .gift .gm { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .gift .gm .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-weight: 700; font-size: 12px; margin-right: 6px; }
+  .gift .gm .test { background: #6b6f66; }
+  .gift .gm .dt { color: var(--ink); font-weight: 650; }
+  .gift .pinfo { font-size: 13px; color: var(--ok); font-weight: 650; margin-top: 3px; }
+  .gift .ga { font-weight: 800; font-size: 20px; text-align: right; }
+  .gift.paid .ga { color: var(--ok); }
+
+  /* paid / unpaid status button */
+  .status { width: 100%; min-height: 56px; border-radius: 12px; padding: 6px 10px; display: flex; align-items: center; gap: 10px; text-align: left; line-height: 1.1; }
+  .status .ic { flex: 0 0 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; }
+  .status .st { font-weight: 900; font-size: 16px; letter-spacing: .05em; }
+  .status small { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0; margin-top: 2px; }
+  .status.unpaid { background: #fff5f4; border: 2px dashed #e0574c; color: var(--err); }
+  .status.unpaid .ic { border: 3px solid #e0574c; }
+  .status.unpaid:hover { background: #ffe9e6; }
+  .status.paid { background: var(--ok); border: 2px solid var(--ok); color: #fff; }
+  .status.paid .ic { background: #fff; color: var(--ok); }
+  .status.paid small { opacity: .85; }
+
+  .empty { text-align: center; color: var(--muted); padding: 50px 0; font-size: 18px; }
+
+  .cart { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+    background: var(--pine); color: #fff; border: 2px solid var(--gold); border-radius: 20px; padding: 14px 16px 14px 22px; display: flex; align-items: center; gap: 20px;
+    box-shadow: 0 16px 40px rgba(0,0,0,.35); width: min(720px, calc(100vw - 24px)); animation: toastIn .18s ease-out; }
+  .cart .cl { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .65; font-weight: 700; }
+  .cart .ct { color: #f6dc8f; font-size: 34px; font-weight: 900; letter-spacing: -.02em; }
+  .cart .cw { font-size: 14px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cart .grow { flex: 1; min-width: 0; }
+  .cart button { border: 0; background: var(--gold); color: var(--pine); border-radius: 12px; padding: 12px 18px; font-weight: 800; font-size: 16px; min-height: 50px; }
+
+  /* confirm modal */
+  .pitems { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 12px; max-height: 260px; overflow-y: auto; }
+  .pitem { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .pitem:last-child { border-bottom: 0; }
+  .pitem div small { display: block; color: var(--muted); font-size: 13px; }
+  .pitem b { font-size: 18px; white-space: nowrap; }
+  .ptotal { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0 16px; }
+  .ptotal span { font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: 14px; letter-spacing: .05em; }
+  .ptotal b { font-size: 34px; font-weight: 900; color: var(--pine); }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .quick button { border: 2px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 700; min-height: 42px; font-size: 15px; }
+  .quick button:hover { border-color: var(--ok); }
+  .quick button.on { border-color: var(--ok); background: var(--ok); color: #fff; }
+  .warn { background: #fff5f4; color: var(--err); border-radius: 12px; padding: 12px 14px; font-weight: 600; margin-bottom: 14px; }
+  .btn-big { min-height: 56px; font-size: 18px; padding: 12px 22px; }
+
+  /* money count (summary) */
+  #sumModal .sheet { width: min(760px, 100%); }
+  .sumtop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .sumtop div { background: #fbf8f2; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .sumtop b { display: block; font-size: 26px; color: var(--pine); letter-spacing: -.01em; text-transform: none; }
+  .sumtop .due b { color: var(--err); }
+  .sumh { font-weight: 800; color: var(--pine); font-size: 17px; margin: 16px 0 6px; }
+  .sumwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+  table.sum { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.sum th, table.sum td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  table.sum th:first-child, table.sum td:first-child { text-align: left; }
+  table.sum th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: #fbf8f2; }
+  table.sum tr:last-child td { border-bottom: 0; }
+  table.sum tr.tot td { font-weight: 800; background: #fbf8f2; }
+  table.sum td.zero { color: #b8bcc4; }
+  .sumnote { color: var(--muted); font-size: 14px; margin-top: 12px; }
+  .sumwarn { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-top: 12px; }
+  table.sum td:first-child { white-space: normal; min-width: 7em; }
+  @media (max-width: 560px) {
+    .sumtop { grid-template-columns: 1fr; gap: 6px; }
+    .sumtop div { display: flex; justify-content: space-between; align-items: baseline; }
+    .sumtop b { font-size: 22px; }
+    table.sum { font-size: 14px; }
+    table.sum th, table.sum td { padding: 8px 8px; }
+  }
+  @media print {
+    body.printing > *:not(#sumModal) { display: none !important; }
+    body.printing #sumModal { position: static; background: none; padding: 0; }
+    body.printing #sumModal .sheet { max-height: none; box-shadow: none; width: 100%; }
+    body.printing .noprint { display: none !important; }
+  }
+  @media (max-width: 640px) { .gift { grid-template-columns: 1fr auto; } .gift .status-wrap { grid-column: 1 / -1; order: 3; } }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/" title="Back to the main page">Cashier</a>
+    <div class="stats" id="statsBox" hidden>
+      <div>Pledged<b id="sPledged" class="num">—</b></div>
+      <div>Collected<b id="sPaid" class="num">—</b></div>
+      <div>Outstanding<b id="sDue" class="num">—</b></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Pages">
+      <a class="chip" href="/">🏠 Home</a>
+      <a class="chip" href="/entry">📝 Entry</a>
+      <a class="chip on" aria-current="page" href="/cashier">💵 Cashier</a>
+      <a class="chip" href="/dashboard">📺 Dashboard</a>
+      <a class="chip" href="/admin">⚙️ Admin</a>
+      <button class="chip" id="logout" type="button" hidden>Log out</button>
+    </nav>
+  </header>
+  <div class="stripe"></div>
+
+  <section id="loginView" class="login" hidden>
+    <div class="lcard">
+      <h2>Cashier login</h2>
+      <p class="sub">Sign in to see pledges and mark gifts paid. Admins are already signed in.</p>
+      <form id="loginForm">
+        <label class="field"><span>Username</span><input id="lUser" type="text" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false" required></label>
+        <label class="field"><span>Password</span><input id="lPass" type="password" autocomplete="current-password" required></label>
+        <button class="btn btn-primary" style="width:100%">Log in</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="appView" hidden>
+  <div class="tools">
+    <input id="q" class="search" type="search" placeholder="Search donor, note or volunteer…" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="seg" id="status">
+      <button data-v="unpaid" class="on">Unpaid</button><button data-v="all">All</button><button data-v="paid">Paid</button>
+    </div>
+    <select id="sort" class="sel">
+      <option value="donor">Donor A–Z (grouped)</option>
+      <option value="newest">Newest first</option>
+      <option value="oldest">Oldest first</option>
+      <option value="amount">Largest amount</option>
+    </select>
+    <select id="team" class="sel"><option value="">Everyone</option></select>
+    <button id="sumBtn" class="export" type="button" title="Totals by payment method and by cashier, for counting the money">🧮 Money count</button>
+    <a id="export" class="export" href="/api/export.csv" title="Download every gift as a spreadsheet (CSV, opens in Excel)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+      Export
+    </a>
+  </div>
+
+  <div id="list" class="list"><div class="empty">Loading gifts…</div></div>
+
+  <div id="cart" class="cart" hidden>
+    <div class="grow">
+      <div class="cl">This checkout · <span id="cCount">0</span></div>
+      <div class="ct num" id="cTotal">$0.00</div>
+      <div class="cw" id="cWho"></div>
+    </div>
+    <button id="cDone">Done · next</button>
+  </div>
+
+  </div>
+
+  <button id="cashierBtn" class="whoami" type="button" title="Tap to change the cashier on this device" hidden>👤 <span class="wl">Cashier</span> <span id="cashierName" class="wn">Set your name</span></button>
+
+  <div id="nameModal" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nTitle">
+      <h2 id="nTitle">Who's the cashier on this device?</h2>
+      <label class="field"><span>Your name</span><input id="nameInput" type="text" autocapitalize="words" autocomplete="off"></label>
+      <div class="actions"><span></span><button id="nameSave" class="btn btn-primary" type="button">Save</button></div>
+    </div>
+  </div>
+
+  <div id="sumModal" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sumTitle">
+      <h2 id="sumTitle">Money count</h2>
+      <div id="sumBody"></div>
+      <div class="actions noprint">
+        <span></span>
+        <div class="right">
+          <button id="sumPrint" class="btn btn-big" type="button">🖨 Print</button>
+          <button id="sumClose" class="btn btn-primary btn-big" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="payModal" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+      <h2 id="pTitle">Confirm payment</h2>
+      <div id="pWarn" class="warn" hidden></div>
+      <div id="pItems" class="pitems"></div>
+      <div class="ptotal"><span id="pTotalLbl">Collect</span><b id="pTotal" class="num"></b></div>
+      <div id="pPayFields">
+        <div class="label">Payment notes</div>
+        <div class="quick" id="pQuick">
+          <button type="button" data-t="Cash">💵 Cash</button><button type="button" data-t="Check #">🧾 Check #</button>
+          <button type="button" data-t="Card">💳 Card</button><button type="button" data-t="Paid online">🌐 Online</button>
+        </div>
+        <label class="field"><textarea id="pNotes" rows="2" placeholder="e.g. Check #1022, cash, will pay online…"></textarea></label>
+        <label class="field"><span>Cashier</span><input id="pBy" type="text" autocapitalize="words" autocomplete="off" placeholder="Your name"></label>
+      </div>
+      <div class="actions">
+        <span></span>
+        <div class="right">
+          <button id="pCancel" class="btn btn-big">Cancel</button>
+          <button id="pOk" class="btn btn-ok btn-big">Mark paid</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script src="/common.js"></script>
+<script>
+  let ALL = [], RECIPIENTS = [];
+  const cart = new Set();
+  let pending = 0, mutations = 0;
+  const state = { q: '', status: 'unpaid', sort: 'donor', team: '' };
+  const recColor = key => { const i = RECIPIENTS.findIndex(r => r.key === key); return i < 0 ? '#98a2b3' : teamColor(RECIPIENTS[i], i); };
+
+  function donorTotals() {
+    const m = new Map();
+    ALL.forEach(g => {
+      const k = normName(g.donor);
+      const d = m.get(k) || { name: g.donor, total: 0, paid: 0, count: 0 };
+      d.total += g.amount; d.count++; if (g.paid) d.paid += g.amount;
+      m.set(k, d);
+    });
+    return m;
+  }
+  function visible() {
+    const q = state.q.trim().toLowerCase();
+    return ALL.filter(g => {
+      if (state.team && g.recipientKey !== state.team) return false;
+      if (state.status === 'unpaid' && g.paid && !cart.has(g.id)) return false;
+      if (state.status === 'paid' && !g.paid) return false;
+      if (q && !(g.donor.toLowerCase().includes(q) || (g.notes || '').toLowerCase().includes(q) || (g.paidNotes || '').toLowerCase().includes(q) || (g.collector || '').toLowerCase().includes(q))) return false;
+      return true;
+    });
+  }
+  function statusBtn(g) {
+    return g.paid
+      ? `<button class="status paid" data-act="unpay" title="Paid — tap to undo"><span class="ic">✓</span><span><span class="st">PAID</span><small>${esc(timeStr(g.paidAt))}${g.paidBy ? ' · ' + esc(g.paidBy) : ''}</small></span></button>`
+      : `<button class="status unpaid" data-act="pay" title="Not paid yet — tap to mark paid"><span class="ic"></span><span><span class="st">UNPAID</span><small>Tap to mark paid</small></span></button>`;
+  }
+  function giftRow(g, showDonor, totals) {
+    const d = totals.get(normName(g.donor));
+    const donorSum = showDonor && d && d.count > 1
+      ? ` · <span class="dt">Donor total ${money(d.total)}${d.total - d.paid > 0 ? ' (' + money(d.total - d.paid) + ' due)' : ''}</span>` : '';
+    const label = g.targetName + (g.targetGroup ? ' (' + g.targetGroup + ')' : '');
+    return `
+      <div class="gift ${g.paid ? 'paid' : ''} ${cart.has(g.id) ? 'incart' : ''}" data-id="${esc(g.id)}">
+        <div class="status-wrap">${statusBtn(g)}</div>
+        <div>
+          ${showDonor ? `<div class="gd">${esc(g.donor)}</div>` : ''}
+          <div class="gm"><span class="tag" style="background:${recColor(g.recipientKey)}">${esc(label)}</span>${g.isTest ? '<span class="tag test">TEST</span>' : ''}${esc(timeStr(g.ts))}${g.collector ? ' · <span class="who">Entered by <b>' + esc(g.collector) + '</b></span>' : ''}${g.notes ? ' · ' + esc(g.notes) : ''}${g.editedAt ? ' · edited' + (g.editedBy && g.editedBy !== g.collector ? ' by ' + esc(g.editedBy) : '') : ''}${donorSum}</div>
+          ${g.paid && g.paidNotes ? `<div class="pinfo">💬 ${esc(g.paidNotes)}</div>` : ''}
+        </div>
+        <div class="ga num">${money(g.amount)}</div>
+      </div>`;
+  }
+  function render() {
+    const totals = donorTotals();
+    const sum = ALL.reduce((a, g) => a + g.amount, 0), paid = ALL.reduce((a, g) => a + (g.paid ? g.amount : 0), 0);
+    $('#sPledged').textContent = money(sum); $('#sPaid').textContent = money(paid); $('#sDue').textContent = money(sum - paid);
+    const rows = visible(), host = $('#list');
+    if (!rows.length) {
+      host.className = 'list';
+      host.innerHTML = `<div class="empty">${ALL.length ? (state.status === 'unpaid' && !state.q ? '🎉 Everything is paid!' : 'No gifts match.') : 'No gifts yet.'}</div>`;
+    } else if (state.sort === 'donor') {
+      const groups = new Map();
+      rows.forEach(g => { const k = normName(g.donor); (groups.get(k) || groups.set(k, []).get(k)).push(g); });
+      const keys = [...groups.keys()].sort((a, b) => totals.get(a).name.localeCompare(totals.get(b).name, 'en', { sensitivity: 'base' }));
+      host.className = 'list';
+      host.innerHTML = keys.map(k => {
+        const d = totals.get(k), gifts = groups.get(k).sort((a, b) => a.ts - b.ts);
+        const due = d.total - d.paid, unpaidHere = gifts.filter(g => !g.paid).length;
+        return `
+          <div class="group" data-key="${esc(k)}">
+            <div class="ghead">
+              <div class="gname">${esc(d.name)}</div>
+              ${unpaidHere > 1 ? `<button class="payall">Mark all ${unpaidHere} paid…</button>` : ''}
+              <div class="gtot">${d.count} gift${d.count === 1 ? '' : 's'}<b class="num">${money(d.total)}</b>
+                ${due > 0 ? `<span class="due num">${money(due)} due</span>` : '<span class="done">Paid in full</span>'}</div>
+            </div>
+            ${gifts.map(g => giftRow(g, false, totals)).join('')}
+          </div>`;
+      }).join('');
+    } else {
+      const sorters = { newest: (a, b) => b.ts - a.ts, oldest: (a, b) => a.ts - b.ts, amount: (a, b) => b.amount - a.amount };
+      host.className = 'list flat';
+      host.innerHTML = rows.slice().sort(sorters[state.sort]).map(g => giftRow(g, true, totals)).join('');
+    }
+    renderCart();
+    if (!$('#sumModal').hidden) renderSummary();
+  }
+  function renderCart() {
+    const items = ALL.filter(g => cart.has(g.id));
+    $('#cart').hidden = !items.length;
+    if (!items.length) return;
+    $('#cCount').textContent = items.length + (items.length === 1 ? ' gift' : ' gifts');
+    $('#cTotal').textContent = money(items.reduce((a, g) => a + g.amount, 0));
+    $('#cWho').textContent = [...new Set(items.map(g => g.donor))].join(', ');
+  }
+
+  /* ── Confirmation modal ── */
+  let modal = null;   // { ids, paid }
+  function openModal(ids, paid) {
+    const gifts = ids.map(id => ALL.find(g => g.id === id)).filter(Boolean);
+    if (!gifts.length) return;
+    modal = { ids: gifts.map(g => g.id), paid };
+    const total = gifts.reduce((a, g) => a + g.amount, 0);
+    $('#pTitle').textContent = paid ? (gifts.length > 1 ? `Confirm ${gifts.length} payments` : 'Confirm payment') : 'Mark as unpaid?';
+    $('#pItems').innerHTML = gifts.map(g => `<div class="pitem"><div><strong>${esc(g.donor)}</strong>
+      <small>${esc(g.targetName)} · ${esc(timeStr(g.ts))}${g.notes ? ' · ' + esc(g.notes) : ''}${!paid && g.paidNotes ? ' · paid note: ' + esc(g.paidNotes) : ''}</small></div><b class="num">${money(g.amount)}</b></div>`).join('');
+    $('#pTotal').textContent = money(total);
+    $('#pTotalLbl').textContent = paid ? 'Collect' : 'Amount';
+    $('#pPayFields').hidden = !paid;
+    $('#pWarn').hidden = paid;
+    $('#pWarn').textContent = paid ? '' : `This puts ${gifts.length > 1 ? 'these gifts' : 'this gift'} back on the unpaid list and clears the payment note.`;
+    const ok = $('#pOk');
+    ok.className = 'btn btn-big ' + (paid ? 'btn-ok' : 'btn-danger solid');
+    ok.textContent = paid ? `✓ Mark ${money(total)} paid` : 'Mark unpaid';
+    ok.disabled = false;
+    $('#pNotes').value = ''; markPayTag();
+    $('#pBy').value = store.get('cashier') || '';
+    $('#payModal').hidden = false;
+    setTimeout(() => (paid ? ($('#pBy').value ? $('#pNotes') : $('#pBy')) : $('#pCancel')).focus(), 60);
+  }
+  function closeModal() { $('#payModal').hidden = true; modal = null; }
+  closeOnEscape($('#payModal'), closeModal);
+  $('#pCancel').onclick = closeModal;
+  $('#pQuick').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ta = $('#pNotes'), t = b.dataset.t;
+    const cur = payTag(ta.value), rest = ta.value.slice(cur ? cur.len : 0).trim();
+    // the payment method is one tag at the front: picking another replaces it, picking the same one again removes it
+    const same = cur && cur.t === t;
+    ta.value = same ? rest : t + (rest ? ', ' + rest : '');
+    ta.focus();
+    const caret = same ? 0 : t.length;  // right after "Check #" so the number can be typed straight away
+    ta.setSelectionRange(caret, caret);
+    markPayTag();
+  });
+  // Which quick tag (if any) the notes start with, e.g. "Check #1022, note" -> { t: 'Check #', len: 12 }
+  const escRe = x => x.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&');
+  function payTag(v) {
+    for (const t of [...$$('#pQuick button')].map(x => x.dataset.t)) {
+      const num = t.endsWith('#') ? '\\s*[^,\\s]*' : '';  // "Check #" also swallows the check number
+      const m = v.match(new RegExp('^\\s*' + escRe(t) + num + '\\s*(,\\s*|$)', 'i'));
+      if (m) return { t, len: m[0].length };
+    }
+    return null;
+  }
+  function markPayTag() {
+    const cur = payTag($('#pNotes').value);
+    $$('#pQuick button').forEach(x => x.classList.toggle('on', !!cur && cur.t === x.dataset.t));
+  }
+  $('#pNotes').addEventListener('input', markPayTag);
+  $('#pOk').onclick = async () => {
+    if (!modal) return;
+    const by = $('#pBy').value.trim();
+    if (modal.paid && !by) { toast('Enter your name as cashier', 'err'); $('#pBy').focus(); return; }
+    if (by) { store.set('cashier', by); showCashier(); }
+    const { ids, paid } = modal, notes = $('#pNotes').value.trim();
+    $('#pOk').disabled = true;
+    const ok = await setPaid(ids, paid, by, notes);
+    if (ok) { closeModal(); toast(paid ? '✓ Marked paid' : 'Marked unpaid', paid ? 'ok' : ''); }
+    else $('#pOk').disabled = false;
+  };
+
+  async function setPaid(ids, paid, by, notes) {
+    const prev = new Map();
+    ids.forEach(id => {
+      const g = ALL.find(x => x.id === id); if (!g) return;
+      prev.set(id, { ...g, inCart: cart.has(id) });
+      Object.assign(g, paid ? { paid: true, paidAt: Date.now(), paidBy: by, paidNotes: notes } : { paid: false, paidAt: null, paidBy: '', paidNotes: '' });
+      if (paid) cart.add(id); else cart.delete(id);
+    });
+    mutations++; pending++; render();
+    try {
+      const res = await api('POST', '/api/donations/pay', { ids, paid, by, notes });
+      if (res && res.missing && res.missing.length) toast(res.missing.length + ' gift(s) no longer exist — refreshing', 'err');
+      return true;
+    } catch (e) {
+      prev.forEach((p, id) => {
+        const i = ALL.findIndex(x => x.id === id); if (i >= 0) { const { inCart, ...g } = p; ALL[i] = g; }
+        if (p.inCart) cart.add(id); else cart.delete(id);
+      });
+      mutations++; render();
+      toast('Not saved — ' + errMsg(e), 'err', 4500);
+      if (e.status === 401) boot();   // session expired: back to login
+      return false;
+    } finally { pending--; if (!pending) refresh(); }
+  }
+
+  $('#list').addEventListener('click', e => {
+    const s = e.target.closest('.status');
+    if (s) { const id = s.closest('.gift').dataset.id; openModal([id], s.dataset.act === 'pay'); return; }
+    const b = e.target.closest('.payall');
+    if (b) {
+      const key = b.closest('.group').dataset.key;
+      openModal(visible().filter(g => normName(g.donor) === key && !g.paid).map(g => g.id), true);
+    }
+  });
+  $('#cDone').onclick = () => { cart.clear(); $('#q').value = ''; state.q = ''; render(); $('#q').focus(); };
+  $('#q').addEventListener('input', e => { state.q = e.target.value; render(); });
+  $('#status').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.status = b.dataset.v;
+    $$('#status button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  $('#sort').onchange = e => { state.sort = e.target.value; render(); };
+  $('#team').onchange = e => { state.team = e.target.value; render(); };
+
+  async function refresh() {
+    if (pending) return;
+    const seq = mutations;
+    try {
+      const list = await api('GET', '/api/donations');
+      if (seq !== mutations || pending) return;
+      ALL = list;
+      const ids = new Set(ALL.map(g => g.id));
+      [...cart].forEach(id => { if (!ids.has(id)) cart.delete(id); });
+      render();
+    } catch (e) { toast('Couldn’t refresh — ' + errMsg(e), 'err'); }
+  }
+  async function loadState() {
+    try {
+      RECIPIENTS = (await api('GET', '/api/state')).recipients;
+      const cur = state.team;
+      $('#team').innerHTML = '<option value="">Everyone</option>' + RECIPIENTS.map(r => `<option value="${r.key}">${esc(r.name)}</option>`).join('');
+      $('#team').value = RECIPIENTS.some(r => r.key === cur) ? cur : '';
+      state.team = $('#team').value;
+      render();
+    } catch (e) {}
+  }
+  /* ── Money count: what was collected, split by payment method and by cashier ── */
+  const METHODS = [
+    { k: 'cash', label: '💵 Cash', tag: /^\s*cash\b/i, word: /\bcash\b/i },
+    { k: 'check', label: '🧾 Check', tag: /^\s*check\b/i, word: /\b(check|cheque|chk)\b/i },
+    { k: 'card', label: '💳 Card', tag: /^\s*card\b/i, word: /\b(card|credit|debit|visa|mastercard|amex|discover)\b/i },
+    { k: 'online', label: '🌐 Online', tag: /^\s*paid online\b/i, word: /\b(online|venmo|paypal|zelle|cash ?app|givelify|tithe\.ly|website)\b/i },
+  ];
+  const OTHER = { k: 'other', label: '❔ Not noted' };
+  // The quick tag at the front of the payment note decides; failing that, a method word anywhere in it
+  function payMethod(note) {
+    note = note || '';
+    return METHODS.find(m => m.tag.test(note)) || METHODS.find(m => m.word.test(note)) || OTHER;
+  }
+  const checkNo = note => { const m = (note || '').match(/\b(?:check|cheque|chk)\s*#?\s*([A-Za-z0-9-]+)/i); return m && /\d/.test(m[1]) ? m[1] : ''; };
+  function renderSummary() {
+    const real = ALL.filter(g => !g.isTest), test = ALL.filter(g => g.isTest);
+    const paid = real.filter(g => g.paid), cols = [...METHODS, OTHER];
+    const sum = a => a.reduce((t, g) => t + g.amount, 0);
+    const pledged = sum(real), collected = sum(paid);
+    const byMethod = new Map(cols.map(m => [m.k, []]));
+    const byCashier = new Map();
+    paid.forEach(g => {
+      const m = payMethod(g.paidNotes).k;
+      byMethod.get(m).push(g);
+      const who = (g.paidBy || '').trim() || '(no name)';
+      const row = byCashier.get(who.toLowerCase()) || { who, total: 0, n: 0, ...Object.fromEntries(cols.map(c => [c.k, 0])) };
+      row[m] += g.amount; row.total += g.amount; row.n++;
+      byCashier.set(who.toLowerCase(), row);
+    });
+    const cell = v => `<td class="num${v ? '' : ' zero'}">${v ? money(v) : '—'}</td>`;
+    const methodRows = cols.map(m => { const gs = byMethod.get(m.k); return gs.length || m !== OTHER
+      ? `<tr><td>${m.label}</td><td class="num">${gs.length}</td>${cell(sum(gs))}</tr>` : ''; }).join('');
+    const cashiers = [...byCashier.values()].sort((a, b) => a.who.localeCompare(b.who, 'en', { sensitivity: 'base' }));
+    const showCols = cols.filter(c => c !== OTHER || byMethod.get('other').length);
+    const checks = byMethod.get('check').slice().sort((a, b) => a.donor.localeCompare(b.donor, 'en', { sensitivity: 'base' }));
+    const noted = byMethod.get('other');
+    $('#sumBody').innerHTML = `
+      <div class="sumtop">
+        <div>Pledged<b class="num">${money(pledged)}</b></div>
+        <div>Collected<b class="num">${money(collected)}</b></div>
+        <div class="due">Still owed<b class="num">${money(pledged - collected)}</b></div>
+      </div>
+      <div class="sumh">By payment method</div>
+      <div class="sumwrap"><table class="sum">
+        <tr><th>Method</th><th>Gifts</th><th>Amount</th></tr>
+        ${methodRows}
+        <tr class="tot"><td>Total collected</td><td class="num">${paid.length}</td><td class="num">${money(collected)}</td></tr>
+      </table></div>
+      ${cashiers.length ? `<div class="sumh">By cashier</div>
+      <div class="sumwrap"><table class="sum">
+        <tr><th>Cashier</th>${showCols.map(c => `<th>${c.label.replace(/^\S+\s/, '')}</th>`).join('')}<th>Total</th></tr>
+        ${cashiers.map(r => `<tr><td>${esc(r.who)}</td>${showCols.map(c => cell(r[c.k])).join('')}<td class="num"><b>${money(r.total)}</b></td></tr>`).join('')}
+      </table></div>` : ''}
+      ${checks.length ? `<div class="sumh">Checks (${checks.length})</div>
+      <div class="sumwrap"><table class="sum">
+        <tr><th>Donor</th><th>Check #</th><th>Amount</th></tr>
+        ${checks.map(g => `<tr><td>${esc(g.donor)}</td><td>${esc(checkNo(g.paidNotes)) || '<span class="zero">—</span>'}</td><td class="num">${money(g.amount)}</td></tr>`).join('')}
+      </table></div>` : ''}
+      ${noted.length ? `<div class="sumwarn">${noted.length} paid gift${noted.length === 1 ? '' : 's'} (${money(sum(noted))}) ${noted.length === 1 ? 'has' : 'have'} no payment method in the note. Search for the donor, mark unpaid and paid again with the right tag to fix it.</div>` : ''}
+      <div class="sumnote">Counted ${new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.${test.length ? ` Test gifts are left out (${test.length}, ${money(sum(test))}).` : ''}</div>`;
+  }
+  $('#sumBtn').onclick = () => { renderSummary(); $('#sumModal').hidden = false; setTimeout(() => $('#sumClose').focus(), 50); };
+  const closeSum = () => { $('#sumModal').hidden = true; };
+  $('#sumClose').onclick = closeSum;
+  closeOnEscape($('#sumModal'), closeSum);
+  $('#sumPrint').onclick = () => { document.body.classList.add('printing'); window.print(); document.body.classList.remove('printing'); };
+
+  /* ── Login: cashier username/password, or an admin session ── */
+  let started = false;
+  async function boot() {
+    const me = await api('GET', '/api/cashier/me').catch(() => ({ cashier: false }));
+    $('#loginView').hidden = me.cashier; $('#appView').hidden = !me.cashier; $('#statsBox').hidden = !me.cashier;
+    $('#logout').hidden = !me.cashier || me.admin;   // admins log out from the Admin page
+    $('#cashierBtn').hidden = !me.cashier;
+    if (me.cashier && !cashierName()) openName();
+    if (!me.cashier) { $('#nameModal').hidden = true; $('#payModal').hidden = true; modal = null; setTimeout(() => $('#lUser').focus(), 50); return; }
+    if (started) { loadState(); refresh(); return; }
+    started = true;
+    loadState(); refresh();
+    live(d => { if (d.what === 'roster') { loadState(); refresh(); } else if (d.what === 'donations') refresh(); }, ok => { if (ok) refresh(); });
+    setInterval(() => { if (!$('#appView').hidden) refresh(); }, 30000);   // safety net
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#appView').hidden) refresh(); });
+  }
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('POST', '/api/cashier/login', { username: $('#lUser').value, password: $('#lPass').value }); $('#lPass').value = ''; boot(); }
+    catch (err) { toast(errMsg(err), 'err'); $('#lPass').select(); }
+  };
+  $('#logout').onclick = async () => { await api('POST', '/api/cashier/logout').catch(() => {}); boot(); };
+  /* ── Cashier name (asked once per device, like the Entry page) ── */
+  const cashierName = () => store.get('cashier') || '';
+  function showCashier() { $('#cashierName').textContent = cashierName() || 'Set your name'; $('#cashierBtn').classList.toggle('unset', !cashierName()); }
+  function openName() { $('#nameInput').value = cashierName(); $('#nameModal').hidden = false; setTimeout(() => $('#nameInput').focus(), 50); }
+  $('#cashierBtn').onclick = openName;
+  $('#nameSave').onclick = () => {
+    const v = $('#nameInput').value.trim();
+    if (!v) { $('#nameInput').focus(); return; }
+    store.set('cashier', v); showCashier(); $('#nameModal').hidden = true;
+  };
+  $('#nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#nameSave').click(); });
+  showCashier();
+  boot();
+</script>
+</body>
+</html>

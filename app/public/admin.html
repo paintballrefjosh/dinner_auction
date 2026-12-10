@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  /* cards sit on a 12-column grid; each row is 2px tall and a card spans as many as it is high, so short cards pack under each other */
+  main { padding: 20px 20px 80px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 2px; column-gap: 18px; align-content: start; }
+  main > .full { grid-column: 1 / -1; align-self: start; }
+  .layoutbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+  .layoutbar .btn { font-size: 14px; min-height: 42px; padding: 8px 14px; }
+  .card[data-card] { grid-column: span var(--w, 12); align-self: start; position: relative; min-width: 0; margin: 0; }
+  .chead { display: flex; align-items: center; gap: 10px; }
+  .chead h2 { flex: 1; min-width: 0; margin: 0; font-family: var(--festive); color: var(--pine); font-size: 30px; line-height: 1.1; cursor: pointer; }
+  .chead button { flex: 0 0 auto; min-width: 42px; min-height: 42px; border: 1px solid var(--line); background: #fff; border-radius: 10px; font-size: 18px; color: var(--muted); }
+  .chead .grip { cursor: grab; touch-action: none; }
+  .chead .fold span { display: inline-block; transition: transform .15s; }
+  .chead .fold[aria-expanded="true"] span { transform: rotate(90deg); }
+  .cbody { padding-top: 8px; container-type: inline-size; }
+  .cbody > p.sub { margin: 0 0 14px; color: var(--muted); }
+  .rsz { position: absolute; top: 12px; bottom: 12px; right: -2px; width: 18px; cursor: ew-resize; touch-action: none; border: 0; background: transparent; padding: 0; }
+  .rsz::after { content: ""; position: absolute; top: 50%; right: 6px; width: 5px; height: 48px; margin-top: -24px; border-radius: 3px; background: var(--line); }
+  .rsz:hover::after, .rsz:focus-visible::after, .card.sizing .rsz::after { background: var(--gold); }
+  .card.moving { opacity: .75; border: 2px dashed var(--gold); box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+  .card.sizing { border-color: var(--gold); }
+  body.dragging { user-select: none; -webkit-user-select: none; }
+  @media (max-width: 900px) { .card[data-card] { grid-column: 1 / -1; } .rsz { display: none; } }
+  .clock { font-size: 56px; font-weight: 900; color: var(--pine); line-height: 1; margin: 4px 0; }
+  .clock.closed { color: var(--err); }
+  #aucStatus { margin: 0 0 14px; font-weight: 650; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin: 0 0 18px; }
+  .card > h2 { margin: 0 0 4px; font-family: var(--festive); color: var(--pine); font-size: 30px; }
+  .card > p.sub { margin: 0 0 14px; color: var(--muted); }
+  .bklist { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .bklist:empty { display: none; }
+  .bkrow { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); min-height: 50px; }
+  .bkrow:last-child { border-bottom: 0; }
+  .bkrow .t { flex: 1; font-weight: 650; }
+  .bkrow .z { color: var(--muted); font-size: 14px; }
+  .bkrow button { min-height: 42px; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 6px 12px; font-weight: 700; color: var(--err); cursor: pointer; }
+  .bkpager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .bkpager[hidden] { display: none; }
+  .bkpager button { min-height: 42px; min-width: 42px; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 6px 12px; font-weight: 700; color: var(--pine); cursor: pointer; }
+  .bkpager button:disabled { opacity: .4; cursor: default; }
+  .bkrow a { font-weight: 700; color: var(--pine); padding: 10px 4px; }
+  @media (max-width: 560px) { .bkrow { flex-wrap: wrap; gap: 4px 12px; } .bkrow .t { flex-basis: 65%; } .bkrow a { margin-left: auto; } .bkpager { gap: 4px; flex-wrap: nowrap; white-space: nowrap; } .bkpager button { padding: 6px 4px; font-size: 14px; } }
+  .bkbad { color: var(--err); font-weight: 650; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .row .field { margin: 0; flex: 1 1 200px; }
+  .row .field.narrow { flex: 0 0 auto; }
+  .field input[type=range] { -webkit-appearance: auto; appearance: auto; border: 0; background: transparent; width: 100%; min-height: 42px; padding: 0; accent-color: var(--pine); }
+  .special { margin-top: 12px; align-items: flex-end; }
+  .special .switch { flex: 0 0 150px; min-height: 58px; font-weight: 800; }
+  .special .field { flex: 1 1 140px; }
+  input[type=color] { width: 64px; height: 58px; padding: 4px; border: 2px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; }
+  .small { font-size: 14px; color: var(--muted); }
+
+  .grp { border: 2px solid var(--line); border-radius: 16px; margin: 14px 0 0; overflow: hidden; }
+  .ghead { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: #fbf8f2; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .ghead .orn { width: 64px; height: 64px; flex: 0 0 64px; }
+  .ghead input[type=text] { flex: 1 1 200px; font-size: 20px; font-weight: 800; color: var(--pine); border: 2px solid transparent; border-radius: 10px; padding: 8px 10px; background: transparent; min-height: 48px; }
+  .ghead input[type=text]:hover, .ghead input[type=text]:focus { border-color: var(--line); background: #fff; outline: none; }
+  .ghead input[type=color] { width: 48px; height: 44px; }
+  .ghead .meta { font-size: 13px; color: var(--muted); }
+  .iconbtn { border: 1px solid var(--line); background: #fff; border-radius: 10px; min-width: 44px; min-height: 44px; font-size: 16px; font-weight: 800; }
+  .iconbtn:disabled { opacity: .35; }
+  .iconbtn.del { color: var(--err); }
+  .pastors { display: flex; gap: 12px; flex-wrap: wrap; padding: 12px; }
+  .ptile { position: relative; width: 132px; border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 10px 8px 8px; text-align: center; }
+  .ptile .pic { width: 84px; height: 84px; margin: 0 auto 6px; cursor: pointer; }
+  .ptile .pn { font-weight: 750; font-size: 15px; line-height: 1.15; cursor: pointer; }
+  .ptile .pm { font-size: 12px; color: var(--muted); }
+  .ptile .mv { display: flex; justify-content: space-between; margin-top: 6px; }
+  .ptile .mv button { border: 0; background: #f2efe8; border-radius: 8px; min-width: 34px; min-height: 30px; font-weight: 800; color: var(--muted); }
+  .ptile .mv button:disabled { opacity: .3; }
+  .addp { width: 132px; border: 2px dashed var(--line); border-radius: 14px; background: transparent; color: var(--muted); font-weight: 800; min-height: 150px; }
+  .addp:hover { border-color: var(--accent); color: var(--accent); }
+
+  .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .slot { border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .slot .t { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .slot .d { font-size: 12px; color: var(--muted); min-height: 30px; }
+  .slot img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); margin: 6px auto; display: block; background: #f3efe6; }
+  .slot .b { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .slot .b button, .slot .b label { font-size: 13px; padding: 6px 10px; min-height: 36px; border-radius: 9px; border: 1px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; }
+  .plists { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; }
+  .plbox { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: #fdfbf6; }
+  .plbox h3 { margin: 0; font-size: 16px; color: var(--pine); }
+  .plbox .small { margin: 2px 0 10px; }
+  .plist { display: flex; flex-direction: column; gap: 8px; }
+  .prow { display: flex; gap: 8px; align-items: center; }
+  .prow input[type=text] { flex: 1 1 auto; min-width: 0; min-height: 44px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 16px; background: #fff; }
+  .prow input[type=text]:focus { border-color: var(--accent); outline: none; }
+  .prow select { flex: 0 0 210px; min-height: 44px; border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 15px; background: #fff; max-width: 40%; }
+  .prow.add input[type=text] { border-style: dashed; }
+  .prow .addbtn { min-height: 44px; border-radius: 10px; border: 0; background: var(--pine); color: #fff; font-weight: 800; padding: 0 16px; }
+  .prow.saved input[type=text] { border-color: var(--ok); }
+  .pempty { font-size: 14px; color: var(--muted); font-style: italic; padding: 4px 2px; }
+  @container (max-width: 560px) { .prow { flex-wrap: wrap; } .prow select { flex: 1 1 100%; max-width: none; order: 3; } }
+  .jokes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 14px; margin-bottom: 18px; }
+  .jcard { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: #fdfbf6; display: flex; flex-direction: column; gap: 8px; }
+  .jcard.new { border-style: dashed; background: #fff; }
+  .jcard.saved { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(31,122,76,.25); }
+  .jhead { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .jhead label { flex: 1 1 150px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .jhead select { display: block; width: 100%; margin-top: 3px; min-height: 42px; border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 15px; background: #fff; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--ink); }
+  .jstep { display: flex; gap: 6px; align-items: center; }
+  .jstep.replier { padding-left: 26px; }
+  .jstep input { flex: 1 1 auto; min-width: 0; min-height: 42px; border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 16px; background: #fff; }
+  .jstep input:focus { border-color: var(--accent); outline: none; }
+  .who { flex: 0 0 auto; min-height: 42px; border-radius: 999px; border: 2px solid; padding: 0 10px; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+  .who.teller { background: #fff4d6; border-color: #e3b341; color: #6b4a00; }
+  .who.replier { background: #e6f2ff; border-color: #7aa7d8; color: #1d4f86; }
+  .jstep .x { flex: 0 0 auto; min-width: 36px; min-height: 36px; border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; border-radius: 8px; }
+  .jstep .x:hover { background: #f3efe6; color: var(--err); }
+  .jfoot { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .jfoot .addstep { border: 1px dashed var(--line); background: #fff; border-radius: 10px; min-height: 40px; padding: 0 12px; font-weight: 700; cursor: pointer; }
+  .jfoot .playnow { border: 0; border-radius: 10px; min-height: 40px; padding: 0 14px; font-weight: 800; cursor: pointer; background: var(--gold); color: var(--pine); }
+  .jfoot .playnow:hover { filter: brightness(1.06); }
+  #reactList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 8px 14px; }
+  #reactList .pempty { grid-column: 1 / -1; }
+  .tally { flex: 0 0 auto; min-width: 38px; text-align: center; font-size: 13px; font-weight: 800; color: var(--muted); background: #f2efe8; border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
+  .toggle { flex: 0 0 auto; min-height: 42px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 0 10px; font-size: 13px; font-weight: 800; color: var(--muted); cursor: pointer; }
+  .prow.off input[type=text] { color: var(--muted); text-decoration: line-through; background: #f2efe8; }
+  .prow.off .toggle, .jcard.off .toggle { border-color: var(--ok); color: var(--ok); }
+  .jcard.off { background: #f2efe8; }
+  .jcard.off .jstep input { color: var(--muted); text-decoration: line-through; }
+  .jfoot .grow { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .subhead { margin: 6px 0 2px; color: var(--pine); font-size: 18px; }
+  @container (max-width: 560px) { .jstep { flex-wrap: wrap; } .jstep.replier { padding-left: 10px; } .jstep input { flex-basis: 100%; order: 3; } }
+  .money.secs b { padding: 0 16px 0 0; font-size: 18px; }
+  .money.secs input { min-width: 0; }
+  .slot .cartoon { font-size: 11px; color: #9a6a00; font-weight: 700; }
+  .slot .ph { width: 96px; height: 96px; border-radius: 50%; margin: 6px auto; border: 3px dashed var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--muted); background: #faf7f0; }
+
+  .switch { display: flex; align-items: center; gap: 12px; font-weight: 700; min-height: 48px; cursor: pointer; }
+  .switch input { width: 26px; height: 26px; accent-color: var(--ok); }
+  .stat { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat div { font-size: 14px; color: var(--muted); }
+  .stat b { display: block; font-size: 24px; color: var(--ink); }
+  .login { max-width: 420px; margin: 10vh auto; }
+  .note { background: #fdf3dc; border: 1px solid #f0d58f; border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; font-weight: 600; }
+  @media (max-width: 560px) { .photos { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Admin</a>
+    <nav class="nav" id="nav" aria-label="Pages">
+      <a class="chip" href="/">🏠 Home</a>
+      <a class="chip" href="/entry">📝 Entry</a>
+      <a class="chip" href="/cashier">💵 Cashier</a>
+      <a class="chip" href="/dashboard">📺 Dashboard</a>
+      <a class="chip on" aria-current="page" href="/admin">⚙️ Admin</a>
+      <button class="chip" id="logout" type="button" hidden>Log out</button>
+    </nav>
+  </header>
+  <div class="stripe"></div>
+
+  <section id="loginView" class="login" hidden>
+    <div class="card">
+      <h2>Admin login</h2>
+      <p class="sub">Enter the admin password to manage pastors, groups and settings.</p>
+      <form id="loginForm">
+        <label class="field"><span>Password</span><input id="pw" type="password" autocomplete="current-password" required></label>
+        <button class="btn btn-primary" style="width:100%">Log in</button>
+      </form>
+    </div>
+  </section>
+
+  <main id="adminView" hidden>
+    <div class="full layoutbar"><span>Drag ⠿ to move a card, drag its right edge to change its width.</span><button id="resetLayout" class="btn" type="button">Reset layout</button></div>
+    <div id="pwNote" class="note full" hidden>⚠️ The admin password is still the default <b>changeme</b>. Set <code>ADMIN_PASSWORD</code> in <code>.env</code> and restart.</div>
+
+    <section class="card" data-card="groups">
+      <h2>Pastors &amp; groups</h2>
+      <p class="sub">Each group appears as one team on the dashboard. Pastors who aren't in a group appear on their own. Tap a pastor to add photos.</p>
+      <div class="row">
+        <label class="field"><span>New group name</span><input id="gName" type="text" placeholder="e.g. Pastor Mike & Pastor Dan" autocomplete="off"></label>
+        <label class="field narrow"><span>Colour</span><input id="gColor" type="color" value="#B3122E"></label>
+        <button id="gAdd" class="btn btn-primary" style="min-height:58px">+ Add group</button>
+      </div>
+      <div id="groups"></div>
+    </section>
+
+    <section class="card" data-card="timer">
+      <h2>Auction timer</h2>
+      <p class="sub">When time is up, no more gifts can be entered. The dashboard shows the countdown. Cashiers can still mark gifts paid.</p>
+      <div id="aucClock" class="clock num">–</div>
+      <p id="aucStatus" aria-live="polite"></p>
+      <div class="row" style="margin-bottom:12px">
+        <label class="field"><span>Minutes from now</span><input id="aucMins" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 15"></label>
+        <button id="aucMinsGo" class="btn btn-primary" type="button" style="min-height:58px">Start countdown</button>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <label class="field"><span>Or end at</span><input id="aucAt" type="datetime-local"></label>
+        <button id="aucAtGo" class="btn btn-primary" type="button" style="min-height:58px">Set end time</button>
+      </div>
+      <div class="row">
+        <button id="aucOpen" class="btn btn-ok" type="button" hidden>▶ Resume with no time limit</button>
+        <button id="aucEnd" class="btn btn-danger" type="button">⏹ End auction now</button>
+        <button id="aucClear" class="btn" type="button">Remove timer</button>
+        <button id="recapBtn" class="btn" type="button">📊 Show night recap</button>
+      </div>
+    </section>
+
+    <section class="card" data-card="dashboard">
+      <h2>Dashboard &amp; animations</h2>
+      <p class="sub">Every gift makes the pastors react. Gifts at or above the big-gift amount trigger the big celebration — the other teams get shocked, then jealous, begging, sulking or fainting.</p>
+      <div class="row">
+        <label class="field"><span>Event title</span><input id="sTitle" type="text" maxlength="80"></label>
+        <label class="field" style="flex:0 1 220px"><span>Big-gift amount</span><div class="money"><b>$</b><input id="sBig" type="text" inputmode="decimal"></div></label>
+        <label class="field" style="flex:0 1 220px"><span>Animation duration</span><div class="money secs"><input id="sAnim" type="number" min="0.5" max="20" step="0.5" inputmode="decimal"><b>sec</b></div></label>
+      </div>
+      <p class="small" style="margin:10px 0 0">Animation duration is how long the celebration runs on the dashboard when a gift lands: the +$ pop-up, the count-up and the pastors' reaction. Default 2.5 seconds. Big gifts run about twice as long and speed up or slow down with it.</p>
+      <label class="field" style="margin-top:14px"><span>Dashboard group scale: <output id="sScaleOut">100%</output></span>
+        <input id="sScale" type="range" min="70" max="150" step="1"></label>
+      <p class="small" style="margin:4px 0 0">Sizes each team's ornament, faces, name, total and gift count. Applies when you let go of the slider. Above 100% it stops growing once a team fills its space on that screen.</p>
+      <div class="row" style="margin-top:14px">
+        <label class="field" style="flex:1 1 200px"><span>Celebrate every</span><div class="money"><b>$</b><input id="sMile" type="text" inputmode="numeric"></div></label>
+        <label class="field" style="flex:1 1 200px"><span>Goal (optional)</span><div class="money"><b>$</b><input id="sGoal" type="text" inputmode="numeric" placeholder="none"></div></label>
+      </div>
+      <p class="small" style="margin:8px 0 0">The dashboard celebrates each time the grand total passes another step (0 turns that off). A goal adds a meter beside the grand total.</p>
+      <h3 style="margin:16px 0 0">Special gift animations</h3>
+      <p class="small" style="margin:6px 0 0">A gift of exactly the pledge amount gets that animation. Santa, Grinch, Rudolph, Money plane and A-10 play one at a time and need different amounts.</p>
+      <label class="switch" style="margin-top:10px"><input id="menuOn" type="checkbox"> Show these amounts in the dashboard footer — each gets its picture once someone gives that amount (triple-wide screen only)</label>
+      <div id="specials"></div>
+      <div class="row special">
+        <label class="switch"><input id="fightOn" type="checkbox"> Snowball fight</label>
+        <label class="field"><span>Duration</span><div class="money secs"><input id="fightSeconds" type="number" min="4" max="30" step="1" inputmode="numeric"><b>sec</b></div></label>
+      </div>
+      <p class="small" style="margin:6px 0 0">No amount needed: when a team takes the lead, the other teams pelt it with snowballs. At most once every 30 seconds.</p>
+      <label class="switch" style="margin-top:12px"><input id="sSounds" type="checkbox"> Sound effects — gift chimes, big-gift fanfare, last-10-seconds ticking and the finale, played by the dashboard computer</label>
+      <label class="switch" style="margin-top:12px"><input id="sDonor" type="checkbox"> Display donor's name — show who gave under the +$ pop-up when a gift lands on the dashboard</label>
+      <label class="switch" style="margin-top:12px"><input id="sTest" type="checkbox"> Test mode — show the Simulate / Big gift / Clear test buttons on the dashboard</label>
+      <div class="actions"><span></span><button id="sSave" class="btn btn-primary">Save settings</button></div>
+    </section>
+
+    <section class="card" data-card="comments">
+      <h2>Big donation comments</h2>
+      <p class="sub">What the pastors say on the dashboard when a big gift lands. Each big gift picks lines at random from these lists without repeats. Click a line to edit it; changes save when you leave the box. An empty list falls back to the built-in lines.</p>
+      <div class="plists" id="bigLists"></div>
+      <div class="actions"><span></span><button class="btn" id="resetBig" type="button">Reset counts</button></div>
+    </section>
+
+    <section class="card" data-card="jokes">
+      <h2>Jokes &amp; sayings</h2>
+      <p class="sub">When no gifts have come in for a while, one of these plays on the dashboard at random. A joke can be one line or a back-and-forth (like a knock-knock joke): tag each line 🎤 <b>Teller</b> or 💬 <b>Replier</b> and choose who plays each part. Whoever is talking, their face reacts.</p>
+      <div class="row" style="margin-bottom:14px">
+        <label class="field" style="flex:0 1 300px"><span>Pop up after this much quiet</span><div class="money secs"><input id="sJokeEvery" type="number" min="0" max="3600" step="5" inputmode="numeric"><b>sec</b></div></label>
+        <button id="sJokeSave" class="btn" type="button">Save</button>
+        <p class="small" style="flex:1 1 220px;margin:0 0 8px">0 turns jokes off. The timer restarts after every gift and every joke.</p>
+      </div>
+      <div class="jokes" id="jokeList"></div>
+      <h3 class="subhead">Reactions after a joke</h3>
+      <p class="small" style="margin:0 0 10px">When a joke finishes, a random number of the other teams each say one of these.</p>
+      <div class="plist" id="reactList" data-kind="jokeReact"></div>
+      <div class="actions"><span></span><button class="btn" id="resetJokes" type="button">Reset counts</button></div>
+    </section>
+
+    <section class="card" data-card="data">
+      <h2>Data</h2>
+      <div class="stat" id="stats"></div>
+      <div class="row">
+        <a class="btn" href="/api/export.csv" style="text-decoration:none;display:inline-flex;align-items:center">⬇ Export all gifts (CSV)</a>
+        <button id="clearTests" class="btn">Delete test gifts</button>
+        <button id="resetAll" class="btn btn-danger">Reset all donations…</button>
+      </div>
+    </section>
+
+    <section class="card" data-card="backups">
+      <h2>Backups</h2>
+      <p class="sub" id="bkSub">Checking…</p>
+      <div class="row"><button id="bkNow" class="btn btn-primary" type="button">💾 Back up now &amp; download</button></div>
+      <div id="bkList" class="bklist"></div>
+      <div id="bkPager" class="bkpager" hidden>
+        <button type="button" data-page="first" aria-label="Newest copies">«</button>
+        <button type="button" data-page="newer">‹ Newer</button>
+        <span id="bkPage" class="small"></span>
+        <button type="button" data-page="older">Older ›</button>
+        <button type="button" data-page="last" aria-label="Oldest copies">»</button>
+      </div>
+      <p class="small" style="margin:10px 0 0">A copy holds the pastors, groups and photos, donors, gifts (with who collected and paid), dashboard lines and jokes, and all settings.
+        It does not hold passwords (they are in <code>.env</code> on the server) or what each device remembers, such as the collector’s name and this page’s layout.</p>
+    </section>
+  </main>
+
+  <div id="pModal" class="overlay" hidden>
+    <div class="sheet" style="width:min(640px,100%)">
+      <h2 id="pmTitle">Pastor</h2>
+      <label class="field"><span>Name</span><input id="pmName" type="text" autocomplete="off"></label>
+      <div class="row" style="margin-bottom:16px">
+        <label class="field"><span>Group</span><select id="pmGroup"></select></label>
+        <label class="field narrow"><span>Colour (solo)</span><input id="pmColor" type="color"></label>
+      </div>
+      <div class="label">Photos</div>
+      <div class="photos" id="pmPhotos"></div>
+      <p class="small" style="margin-top:-4px">Square, face-centred photos work best — they're cropped to a circle. With no photos, a cartoon stands in.</p>
+      <div class="actions">
+        <button id="pmDelete" class="btn btn-danger">Delete</button>
+        <div class="right"><button id="pmCancel" class="btn">Close</button><button id="pmSave" class="btn btn-primary">Save</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="resetModal" class="overlay" hidden>
+    <div class="sheet">
+      <h2>Reset all donations?</h2>
+      <p>This permanently deletes <b>every gift and donor</b> (pastors, groups and settings are kept). Export a CSV first if you need a record.</p>
+      <label class="field"><span>Type RESET to confirm</span><input id="resetTxt" type="text" autocomplete="off" autocapitalize="characters"></label>
+      <div class="actions"><span></span><div class="right"><button id="resetCancel" class="btn">Cancel</button><button id="resetOk" class="btn btn-danger solid">Delete everything</button></div></div>
+    </div>
+  </div>
+
+<script src="/common.js"></script>
+<script>
+  let D = null;           // { groups, pastors, settings, giftCounts, stats }
+  let editing = null;     // pastor being edited (or {new:true, groupId})
+
+  /* ── Auth ── */
+  async function boot() {
+    const me = await api('GET', '/api/admin/me').catch(() => ({ admin: false }));
+    $('#loginView').hidden = me.admin; $('#adminView').hidden = !me.admin; $('#logout').hidden = !me.admin;
+    $('#pwNote').hidden = !me.defaultPassword;
+    if (me.admin) await load(); else setTimeout(() => $('#pw').focus(), 50);
+  }
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('POST', '/api/admin/login', { password: $('#pw').value }); $('#pw').value = ''; boot(); }
+    catch (err) { toast(errMsg(err), 'err'); $('#pw').select(); }
+  };
+  $('#logout').onclick = async () => { await api('POST', '/api/admin/logout').catch(() => {}); boot(); };
+  async function call(method, url, body) {
+    try { return await api(method, url, body); }
+    catch (e) { if (e.status === 401) { boot(); } throw e; }
+  }
+
+  /* ── Load + render ── */
+  let PHRASES = [];
+  async function load() {
+    [D, PHRASES] = await Promise.all([call('GET', '/api/admin/data'), api('GET', '/api/phrases')]);
+    clockSkew = D.now - Date.now();
+    renderGroups(); renderSettings(); renderStats(); renderPhrases(); tickAuction();
+    loadBackups();
+  }
+
+  /* ── Backups (copies saved by the backup service into the backups folder) ── */
+  const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  const whenStr = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const BK_PER_PAGE = 8;
+  let bkFiles = [], bkPage = 0;
+  function renderBackups() {
+    const pages = Math.max(1, Math.ceil(bkFiles.length / BK_PER_PAGE));
+    bkPage = Math.min(Math.max(bkPage, 0), pages - 1);
+    const start = bkPage * BK_PER_PAGE, shown = bkFiles.slice(start, start + BK_PER_PAGE);
+    $('#bkList').innerHTML = shown.map(f => `<div class="bkrow"><span class="t">${esc(whenStr(f.at))}</span><span class="z">${kb(f.size)}</span>
+      <a href="/api/admin/backups/${encodeURIComponent(f.name)}" download>⬇ Download</a><button type="button" data-restore="${esc(f.name)}" data-when="${esc(whenStr(f.at))}">↺ Restore</button></div>`).join('');
+    $('#bkPager').hidden = pages < 2;
+    $('#bkPage').textContent = `${start + 1}–${start + shown.length} of ${bkFiles.length}`;
+    $$('#bkPager button').forEach(x => x.disabled = ['first', 'newer'].includes(x.dataset.page) ? bkPage === 0 : bkPage === pages - 1);
+  }
+  $('#bkPager').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-page]'); if (!btn) return;
+    bkPage = { first: 0, newer: bkPage - 1, older: bkPage + 1, last: Infinity }[btn.dataset.page];
+    renderBackups();
+  });
+  async function loadBackups() {
+    let b;
+    try { b = await call('GET', '/api/admin/backups'); } catch (e) { $('#bkSub').textContent = 'Couldn’t check backups — ' + errMsg(e); return; }
+    const latest = b.files[0];
+    $('#bkSub').innerHTML = !b.running
+      ? '<span class="bkbad">⚠ Automatic backups are not running.</span> Start them with <code>docker compose up -d</code> on the server (see README → Backups).'
+      : `A copy of the database is saved every ${b.everyMinutes} minutes when something has changed, into the <code>backups</code> folder on the server`
+        + ` (${b.count} cop${b.count === 1 ? 'y' : 'ies'}, ${kb(b.totalBytes)}).` + (latest ? ` Latest: <b>${esc(whenStr(latest.at))}</b>.` : '')
+        + ' After the event, copy that folder to a USB stick or another computer.';
+    $('#bkNow').disabled = !b.running;
+    bkFiles = b.files; renderBackups();
+  }
+  $('#bkList').addEventListener('click', async e => {
+    const btn = e.target.closest('button[data-restore]'); if (!btn) return;
+    if (!confirm(`Restore the copy from ${btn.dataset.when}?\n\nThis replaces EVERYTHING: gifts, donors, pastors, photos and settings. Gifts entered since then will be gone.\n\nThe current data is saved as a new copy first, so you can restore it again.`)) return;
+    $$('#bkList button').forEach(x => x.disabled = true); btn.textContent = 'Restoring…';
+    try {
+      await call('POST', '/api/admin/backups/' + encodeURIComponent(btn.dataset.restore) + '/restore');
+      toast('✓ Restored the copy from ' + btn.dataset.when, 'ok', 5000);
+    } catch (err) { toast(errMsg(err), 'err', 8000); }
+    bkPage = 0; load(); loadBackups();
+  });
+  $('#bkNow').onclick = async () => {
+    const btn = $('#bkNow'); btn.disabled = true; btn.textContent = 'Backing up…';
+    try {
+      const r = await call('POST', '/api/admin/backups/now');
+      if (!r.latest) throw new Error('No backup file was made');
+      const a = document.createElement('a'); a.href = '/api/admin/backups/' + encodeURIComponent(r.latest.name); a.download = r.latest.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('✓ Backup saved and downloading', 'ok');
+    } catch (e) { toast('Backup failed — ' + errMsg(e), 'err', 5000); }
+    finally { btn.textContent = '💾 Back up now & download'; bkPage = 0; loadBackups(); }
+  };
+
+  /* ── Big donation comments + jokes & sayings ── */
+  const BIG_LISTS = [
+    { kind: 'win',     t: '🎉 Winning team cheers',   d: 'Said by the team that got the big gift.' },
+    { kind: 'shock',   t: '😲 First reaction',         d: 'Every other team, the moment it lands.' },
+    { kind: 'jealous', t: '😒 Jealous',                d: 'Side-eye at the winners.' },
+    { kind: 'plead',   t: '🙏 Begging',                d: 'Hopping and asking for a gift.' },
+    { kind: 'sulk',    t: '🌧️ Sulking',                d: 'Under a little rain cloud.' },
+    { kind: 'faint',   t: '😵 Fainting',               d: 'One keels over, the other panics.' },
+  ];
+  function targetOptions(sel) {
+    const opt = (v, label) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(label)}</option>`;
+    let h = opt('all', 'Anyone (random team)');
+    D.groups.forEach(g => {
+      h += `<optgroup label="${esc(g.name)}">` + opt('g:' + g.id, 'Whole team') +
+        D.pastors.filter(p => p.groupId === g.id).map(p => opt('p:' + p.id, p.name)).join('') + '</optgroup>';
+    });
+    const solo = D.pastors.filter(p => !p.groupId);
+    if (solo.length) h += '<optgroup label="Solo pastors">' + solo.map(p => opt('p:' + p.id, p.name)).join('') + '</optgroup>';
+    if (sel !== 'all' && !h.includes(`value="${sel}"`)) h += opt(sel, '(removed — pick again)');
+    return h;
+  }
+  const tallyHtml = p => `<span class="tally num" data-shown="${p.id}" title="Times shown on the dashboard">${p.shown}×</span>`;
+  const toggleHtml = p => `<button class="toggle" type="button" data-toggle="${p.id}" title="${p.disabled ? 'Let the dashboard use this again' : 'Keep it, but stop the dashboard using it'}">${p.disabled ? 'Enable' : 'Disable'}</button>`;
+  async function togglePhrase(id) {
+    const p = PHRASES.find(x => x.id === id); if (!p) return;
+    try { Object.assign(p, await call('POST', `/api/admin/phrases/${id}/enabled`, { enabled: p.disabled })); renderPhrases(); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  }
+  async function resetCounts(kinds) {
+    if (!confirm('Set these show counts back to zero?')) return;
+    try { await call('POST', '/api/admin/phrases/reset-counts', { kinds }); PHRASES.forEach(p => { if (kinds.includes(p.kind)) p.shown = 0; }); showCounts(); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  }
+  const showCounts = () => PHRASES.forEach(p => $$(`[data-shown="${p.id}"]`).forEach(el => { el.textContent = p.shown + '×'; }));
+  // keep the counts current while the page is open, without redrawing anything being edited
+  setInterval(async () => {
+    if (document.hidden || $('#adminView').hidden) return;
+    try {
+      const now = new Map((await api('GET', '/api/phrases')).map(p => [p.id, p.shown]));
+      PHRASES.forEach(p => { if (now.has(p.id)) p.shown = now.get(p.id); });
+      showCounts();
+    } catch (e) {}
+  }, 5000);
+  function rowHtml(p) {
+    return `<div class="prow${p.disabled ? ' off' : ''}" data-id="${p.id}">
+      <input type="text" maxlength="200" value="${esc(p.text)}" aria-label="Text">
+      ${p.kind === 'joke' ? `<select aria-label="Who says it">${targetOptions(p.target)}</select>` : ''}
+      ${tallyHtml(p)}${toggleHtml(p)}
+      <button class="iconbtn del" data-del="${p.id}" type="button" title="Delete this line" aria-label="Delete">🗑</button>
+    </div>`;
+  }
+  function addRowHtml(kind) {
+    return `<div class="prow add" data-add="${kind}">
+      <input type="text" maxlength="200" placeholder="${kind === 'joke' ? 'Add a joke or saying…' : 'Add a line…'}" aria-label="New line">
+      ${kind === 'joke' ? `<select aria-label="Who says it">${targetOptions('all')}</select>` : ''}
+      <button class="addbtn" type="button">Add</button>
+    </div>`;
+  }
+  function listHtml(kind) {
+    const rows = PHRASES.filter(p => p.kind === kind);
+    return (rows.length ? rows.map(rowHtml).join('') : `<div class="pempty">${kind === 'jokeReact' ? 'No reactions — jokes will end without any.' : 'Empty — the built-in lines will be used.'}</div>`) + addRowHtml(kind);
+  }
+  function renderPhrases() {
+    $('#bigLists').innerHTML = BIG_LISTS.map(l => `<div class="plbox"><h3>${l.t}</h3><p class="small">${l.d}</p><div class="plist" data-kind="${l.kind}">${listHtml(l.kind)}</div></div>`).join('');
+    $('#reactList').innerHTML = listHtml('jokeReact');
+    renderJokes();
+  }
+
+  /* ── Joke scripts: lines tagged teller / replier ── */
+  let jokeDraft = { target: 'all', replier: 'other', parts: [{ who: 'teller', text: '' }] };
+  const WHO = { teller: '🎤 Teller', replier: '💬 Replier' };
+  function replierOptions(sel) {
+    // same choices as "Told by", minus "Anyone"; 'other' is not a target, so don't let it show as removed
+    const opts = targetOptions(sel === 'other' ? 'all' : sel).replace(/<option value="all"[^>]*>[^<]*<\/option>/, '');
+    return `<option value="other"${sel === 'other' ? ' selected' : ''}>Another team (random)</option>` + opts;
+  }
+  function jokeCardHtml(j, isNew) {
+    const steps = j.parts.map((p, i) => `<div class="jstep ${p.who}" data-i="${i}">
+        <button class="who ${p.who}" type="button" title="Tap to switch who says this line">${WHO[p.who]}</button>
+        <input type="text" maxlength="200" value="${esc(p.text)}" placeholder="${p.who === 'teller' ? 'Teller says…' : 'Replier says…'}" aria-label="Line ${i + 1}">
+        ${j.parts.length > 1 ? `<button class="x" type="button" title="Remove this line" aria-label="Remove line">✕</button>` : ''}
+      </div>`).join('');
+    return `<div class="jcard${isNew ? ' new' : ''}${j.disabled ? ' off' : ''}" ${isNew ? 'data-new="1"' : `data-id="${j.id}"`}>
+      <div class="jhead">
+        <label>🎤 Told by<select data-f="target">${targetOptions(j.target)}</select></label>
+        <label>💬 Answered by<select data-f="replier">${replierOptions(j.replier)}</select></label>
+        ${isNew ? '' : `<button class="iconbtn del" data-deljoke="${j.id}" type="button" title="Delete this joke" aria-label="Delete joke">🗑</button>`}
+      </div>
+      ${steps}
+      <div class="jfoot">
+        <button class="addstep" type="button">＋ Add line</button>
+        ${isNew ? '<button class="addbtn btn btn-primary" type="button" data-addjoke>Add joke</button>'
+                : `<span class="grow">${tallyHtml(j)}${toggleHtml(j)}<button class="playnow" type="button" data-play="${j.id}" title="Play this joke on the dashboard now (it waits its turn if a gift or joke is showing)">▶ Play now</button></span>`}
+      </div>
+    </div>`;
+  }
+  function renderJokes() {
+    const jokes = PHRASES.filter(p => p.kind === 'joke');
+    $('#jokeList').innerHTML = jokes.map(j => jokeCardHtml(j)).join('') + jokeCardHtml(jokeDraft, true);
+  }
+  // read a card back into {target, replier, parts}
+  function readCard(card) {
+    return {
+      target: card.querySelector('[data-f="target"]').value,
+      replier: card.querySelector('[data-f="replier"]').value,
+      parts: [...card.querySelectorAll('.jstep')].map(s => ({ who: s.querySelector('.who').classList.contains('replier') ? 'replier' : 'teller', text: s.querySelector('input').value })),
+    };
+  }
+  function redrawCard(card, j) {
+    const fresh = document.createElement('div'); fresh.innerHTML = jokeCardHtml(j, !!card.dataset.new);
+    const el = fresh.firstElementChild; card.replaceWith(el); return el;
+  }
+  async function saveJoke(card) {
+    if (card.dataset.new) { jokeDraft = readCard(card); return; }   // the "new joke" card saves on Add
+    const id = Number(card.dataset.id), j = PHRASES.find(x => x.id === id); if (!j) return;
+    const v = readCard(card), parts = v.parts.filter(p => p.text.trim());
+    if (!parts.length) { toast('A joke needs at least one line — use 🗑 to delete it', 'err'); return; }
+    if (JSON.stringify({ ...v, parts }) === JSON.stringify({ target: j.target, replier: j.replier, parts: j.parts })) return;
+    try {
+      Object.assign(j, await call('PATCH', '/api/admin/phrases/' + id, { ...v, parts }));
+      card.classList.add('saved'); setTimeout(() => card.classList.remove('saved'), 900);
+    } catch (err) { toast(errMsg(err), 'err'); }
+  }
+  const jl = $('#jokeList');
+  jl.addEventListener('change', e => { const card = e.target.closest('.jcard'); if (card) saveJoke(card); });
+  jl.addEventListener('input', e => { const card = e.target.closest('.jcard[data-new]'); if (card) jokeDraft = readCard(card); });
+  jl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('.jstep input')) return;
+    e.preventDefault();
+    const card = e.target.closest('.jcard'), step = e.target.closest('.jstep');
+    const next = step.nextElementSibling && step.nextElementSibling.querySelector('input');
+    if (next) next.focus(); else card.querySelector('.addstep').click();   // Enter on the last line adds the next one
+  });
+  jl.addEventListener('click', async e => {
+    const card = e.target.closest('.jcard'); if (!card) return;
+    if (e.target.closest('[data-toggle]')) { await saveJoke(card); return togglePhrase(Number(card.dataset.id)); }
+    if (e.target.closest('.who')) {          // switch teller <-> replier
+      const v = readCard(card), i = Number(e.target.closest('.jstep').dataset.i);
+      v.parts[i].who = v.parts[i].who === 'teller' ? 'replier' : 'teller';
+      const el = redrawCard(card, card.dataset.new ? v : { ...PHRASES.find(x => x.id === Number(card.dataset.id)), ...v });
+      if (el.dataset.new) jokeDraft = v; else saveJoke(el);
+      return;
+    }
+    if (e.target.closest('.x')) {            // remove a line
+      const v = readCard(card); v.parts.splice(Number(e.target.closest('.jstep').dataset.i), 1);
+      const el = redrawCard(card, card.dataset.new ? v : { ...PHRASES.find(x => x.id === Number(card.dataset.id)), ...v });
+      if (el.dataset.new) jokeDraft = v; else saveJoke(el);
+      return;
+    }
+    if (e.target.closest('.addstep')) {      // add a line, alternating who speaks
+      const v = readCard(card), last = v.parts[v.parts.length - 1];
+      v.parts.push({ who: last && last.who === 'teller' ? 'replier' : 'teller', text: '' });
+      const el = redrawCard(card, card.dataset.new ? v : { ...PHRASES.find(x => x.id === Number(card.dataset.id)), ...v });
+      if (el.dataset.new) jokeDraft = v;
+      const inputs = el.querySelectorAll('.jstep input'); inputs[inputs.length - 1].focus();
+      return;
+    }
+    if (e.target.closest('[data-addjoke]')) {
+      const v = readCard(card), parts = v.parts.filter(p => p.text.trim());
+      if (!parts.length) { card.querySelector('.jstep input').focus(); toast('Type the first line of the joke', 'err'); return; }
+      try {
+        PHRASES.push(await call('POST', '/api/admin/phrases', { kind: 'joke', ...v, parts }));
+        jokeDraft = { target: 'all', replier: 'other', parts: [{ who: 'teller', text: '' }] };
+        renderJokes(); toast('✓ Joke added', 'ok');
+      } catch (err) { toast(errMsg(err), 'err'); }
+      return;
+    }
+    const play = e.target.closest('[data-play]');
+    if (play) {
+      await saveJoke(card);   // play what's on screen, including an edit not yet saved
+      try {
+        const r = await call('POST', `/api/admin/phrases/${play.dataset.play}/play`);
+        toast(r.dashboards ? '▶ Sent to the dashboard — it plays as soon as nothing else is showing' : 'No dashboard is open right now', r.dashboards ? 'ok' : 'err');
+      } catch (err) { toast(errMsg(err), 'err'); }
+      return;
+    }
+    const del = e.target.closest('[data-deljoke]');
+    if (del) {
+      const id = Number(del.dataset.deljoke), j = PHRASES.find(x => x.id === id);
+      if (!confirm(`Delete this joke?\n\n“${j ? j.parts.map(p => p.text).join(' / ') : ''}”`)) return;
+      try { await call('DELETE', '/api/admin/phrases/' + id); PHRASES = PHRASES.filter(x => x.id !== id); renderJokes(); }
+      catch (err) { toast(errMsg(err), 'err'); }
+    }
+  });
+  async function savePhraseRow(row) {
+    const p = PHRASES.find(x => x.id === Number(row.dataset.id)); if (!p) return;
+    const text = row.querySelector('input').value.trim(), sel = row.querySelector('select');
+    const target = sel ? sel.value : 'all';
+    if (text === p.text && target === p.target) return;
+    if (!text) { row.querySelector('input').value = p.text; toast('Text can’t be empty — use 🗑 to delete the line', 'err'); return; }
+    try {
+      Object.assign(p, await call('PATCH', '/api/admin/phrases/' + p.id, { text, target }));
+      row.classList.add('saved'); setTimeout(() => row.classList.remove('saved'), 900);
+    } catch (err) { toast(errMsg(err), 'err'); }
+  }
+  async function addPhrase(row) {
+    const input = row.querySelector('input'), sel = row.querySelector('select');
+    const text = input.value.trim(); if (!text) { input.focus(); return; }
+    try {
+      PHRASES.push(await call('POST', '/api/admin/phrases', { kind: row.dataset.add, text, target: sel ? sel.value : 'all' }));
+      const list = row.closest('.plist'); list.innerHTML = listHtml(list.dataset.kind);
+      list.querySelector('.prow.add input').focus();
+    } catch (err) { toast(errMsg(err), 'err'); }
+  }
+  ['#bigLists', '#reactList'].forEach(id => {
+    const host = $(id);
+    host.addEventListener('change', e => { const row = e.target.closest('.prow[data-id]'); if (row) savePhraseRow(row); });
+    host.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      const add = e.target.closest('.prow.add'); if (add) { e.preventDefault(); addPhrase(add); } else e.target.blur();
+    });
+    host.addEventListener('click', async e => {
+      const add = e.target.closest('.addbtn'); if (add) return addPhrase(add.closest('.prow.add'));
+      const tog = e.target.closest('[data-toggle]'); if (tog) return togglePhrase(Number(tog.dataset.toggle));
+      const del = e.target.closest('[data-del]'); if (!del) return;
+      const id = Number(del.dataset.del), p = PHRASES.find(x => x.id === id);
+      if (!confirm(`Delete this line?\n\n“${p ? p.text : ''}”`)) return;
+      try {
+        await call('DELETE', '/api/admin/phrases/' + id);
+        PHRASES = PHRASES.filter(x => x.id !== id);
+        const list = del.closest('.plist'); list.innerHTML = listHtml(list.dataset.kind);
+      } catch (err) { toast(errMsg(err), 'err'); }
+    });
+  });
+  $('#resetBig').onclick = () => resetCounts(BIG_LISTS.map(l => l.kind));
+  $('#resetJokes').onclick = () => resetCounts(['joke', 'jokeReact']);
+  $('#sJokeSave').onclick = async () => {
+    try {
+      const r = await call('PUT', '/api/admin/settings', { ...D.settings, jokeEvery: Number($('#sJokeEvery').value) });
+      D.settings = r.settings; toast(D.settings.jokeEvery ? `✓ Jokes pop up after ${D.settings.jokeEvery}s of quiet` : '✓ Jokes turned off', 'ok');
+    } catch (err) { toast(errMsg(err), 'err'); }
+  };
+  const gifts = key => D.giftCounts[key] || 0;
+  function pastorTile(p, list, i, color) {
+    const n = (gifts('p:' + p.id));
+    return `<div class="ptile" data-id="${p.id}">
+      <div class="pic" data-edit="${p.id}">${facesHtml({ name: p.name, color, members: [p] }, 0, '28px')}</div>
+      <div class="pn" data-edit="${p.id}">${esc(p.name)}</div>
+      <div class="pm">${p.photo ? '📷 photo' : 'cartoon'}${n ? ' · ' + n + ' direct gift' + (n === 1 ? '' : 's') : ''}</div>
+      <div class="mv"><button data-pmove="${p.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move left">◀</button>
+        <button data-pmove="${p.id}" data-d="1" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Move right">▶</button></div>
+    </div>`;
+  }
+  function renderGroups() {
+    const host = $('#groups');
+    const blocks = D.groups.map((g, gi) => {
+      const ps = D.pastors.filter(p => p.groupId === g.id);
+      return `<div class="grp" data-gid="${g.id}">
+        <div class="ghead">
+          <div class="orn">${facesHtml({ name: g.name, color: g.color, members: ps }, gi, '22px')}</div>
+          <input type="text" class="gname" value="${esc(g.name)}" aria-label="Group name">
+          <input type="color" class="gcolor" value="${esc(g.color)}" aria-label="Group colour">
+          <span class="meta">${gifts('g:' + g.id)} team gift${gifts('g:' + g.id) === 1 ? '' : 's'}</span>
+          <button class="iconbtn" data-gmove="${g.id}" data-d="-1" ${gi === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
+          <button class="iconbtn" data-gmove="${g.id}" data-d="1" ${gi === D.groups.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
+          <button class="iconbtn del" data-gdel="${g.id}" aria-label="Delete group">🗑</button>
+        </div>
+        <div class="pastors">${ps.map((p, i) => pastorTile(p, ps, i, g.color)).join('')}
+          <button class="addp" data-addp="${g.id}">+ Add pastor</button></div>
+      </div>`;
+    });
+    const solo = D.pastors.filter(p => !p.groupId);
+    blocks.push(`<div class="grp" data-gid="">
+      <div class="ghead"><strong style="flex:1;font-size:18px;color:var(--pine)">Solo pastors <span class="small" style="font-weight:500">— no group, shown on their own</span></strong></div>
+      <div class="pastors">${solo.map((p, i) => pastorTile(p, solo, i, p.color)).join('')}
+        <button class="addp" data-addp="">+ Add pastor</button></div>
+    </div>`);
+    host.innerHTML = blocks.join('');
+  }
+  $('#groups').addEventListener('change', async e => {
+    const grp = e.target.closest('.grp'); if (!grp || !grp.dataset.gid) return;
+    if (!e.target.matches('.gname, .gcolor')) return;
+    const name = $('.gname', grp).value.trim(), color = $('.gcolor', grp).value;
+    if (!name) { toast('Group name is required', 'err'); return renderGroups(); }
+    try { await call('PATCH', '/api/admin/groups/' + grp.dataset.gid, { name, color }); toast('✓ Group saved', 'ok'); load(); }
+    catch (err) { toast(errMsg(err), 'err', 4500); }
+  });
+  $('#groups').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.gname')) e.target.blur(); });
+  $('#groups').addEventListener('click', async e => {
+    const t = e.target.closest('[data-edit],[data-addp],[data-gdel],[data-gmove],[data-pmove]'); if (!t) return;
+    if (t.dataset.edit) return openPastor(D.pastors.find(p => p.id === Number(t.dataset.edit)));
+    if (t.dataset.addp !== undefined) return openPastor(null, Number(t.dataset.addp) || null);
+    try {
+      if (t.dataset.gdel) {
+        const g = D.groups.find(x => x.id === Number(t.dataset.gdel));
+        if (!confirm(`Delete the group “${g.name}”? Its pastors will become solo pastors.`)) return;
+        await call('DELETE', '/api/admin/groups/' + g.id); toast('Group deleted', 'ok');
+      } else if (t.dataset.gmove) {
+        await call('POST', '/api/admin/reorder', { type: 'groups', ids: moved(D.groups.map(g => g.id), Number(t.dataset.gmove), Number(t.dataset.d)) });
+      } else if (t.dataset.pmove) {
+        const p = D.pastors.find(x => x.id === Number(t.dataset.pmove));
+        const siblings = D.pastors.filter(x => x.groupId === p.groupId).map(x => x.id);
+        const order = moved(siblings, p.id, Number(t.dataset.d));
+        const others = D.pastors.filter(x => x.groupId !== p.groupId).map(x => x.id);
+        await call('POST', '/api/admin/reorder', { type: 'pastors', ids: others.concat(order) });
+      }
+      load();
+    } catch (err) { toast(errMsg(err), 'err', 5000); }
+  });
+  function moved(ids, id, d) {
+    const a = ids.slice(), i = a.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= a.length) return a;
+    [a[i], a[j]] = [a[j], a[i]]; return a;
+  }
+  $('#gAdd').onclick = async () => {
+    const name = $('#gName').value.trim();
+    if (!name) { $('#gName').focus(); return; }
+    try {
+      await call('POST', '/api/admin/groups', { name, color: $('#gColor').value });
+      $('#gName').value = ''; $('#gColor').value = PALETTE[(D.groups.length + 1) % PALETTE.length];
+      toast('✓ Group added', 'ok'); load();
+    } catch (err) { toast(errMsg(err), 'err'); }
+  };
+  $('#gName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gAdd').click(); });
+
+  /* ── Pastor modal ── */
+  const KINDS = [
+    { k: 'photo', t: 'Normal', d: 'Everyday smile' },
+    { k: 'reaction', t: 'Reaction', d: 'Excited / surprised — shown when a gift lands' },
+    { k: 'jealous', t: 'Jealous', d: 'Side-eye — shown when another team gets a big gift' }
+  ];
+  function openPastor(p, groupId) {
+    editing = p ? { ...p } : { new: true, id: 0, name: '', groupId: groupId || null, color: PALETTE[D.pastors.length % PALETTE.length], avatarSeed: Math.floor(Math.random() * 1e5) };
+    $('#pmTitle').textContent = p ? 'Edit pastor' : 'Add pastor';
+    $('#pmName').value = editing.name;
+    $('#pmGroup').innerHTML = '<option value="">— No group (solo) —</option>' + D.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+    $('#pmGroup').value = editing.groupId || '';
+    $('#pmColor').value = editing.color;
+    $('#pmDelete').hidden = !p;
+    $('#pmDelete').classList.remove('armed'); $('#pmDelete').textContent = 'Delete';
+    renderPhotos();
+    $('#pModal').hidden = false;
+    setTimeout(() => $('#pmName').focus(), 50);
+  }
+  const hasAnyPhoto = () => KINDS.some(({ k }) => editing[k]);
+  function renderPhotos() {
+    const g = D.groups.find(x => x.id === Number($('#pmGroup').value));
+    const color = g ? g.color : $('#pmColor').value;
+    const faces = memberFaces({ ...editing, photo: null }, color);
+    if (editing.new) { $('#pmPhotos').innerHTML = '<p class="small" style="grid-column:1/-1">Save the pastor first, then add photos.</p>'; return; }
+    $('#pmPhotos').innerHTML = KINDS.map(({ k, t, d }) => {
+      // show only this slot's own picture; an empty slot is drawn empty and says what the dashboard will use instead
+      const own = editing[k];
+      const fallback = k !== 'photo' && editing.photo ? 'Normal photo' : 'cartoon';
+      return `<div class="slot${own ? '' : ' empty'}">
+        <div class="t">${t}</div><div class="d">${d}</div>
+        ${own ? `<img src="${esc(own)}" alt="${t} photo">` : hasAnyPhoto() ? '<div class="ph">No photo</div>' : `<img src="${esc(faces[k])}" alt="">`}
+        ${own ? '' : `<div class="cartoon">Empty · dashboard uses the ${fallback}</div>`}
+        <div class="b">
+          <label>⬆ Upload<input type="file" accept="image/*" data-up="${k}" hidden></label>
+          ${editing[k] ? `<button data-rm="${k}">Remove</button>` : ''}
+        </div>
+      </div>`;
+    }).join('') + (editing.photo ? '' : `<div style="grid-column:1/-1;text-align:center"><button class="btn" id="pmShuffle">🎲 New cartoon look</button></div>`);
+  }
+  $('#pmGroup').onchange = renderPhotos;
+  $('#pmColor').oninput = renderPhotos;
+  $('#pmPhotos').addEventListener('click', async e => {
+    if (e.target.id === 'pmShuffle') { editing.avatarSeed = Math.floor(Math.random() * 1e5); editing.shuffled = true; return renderPhotos(); }
+    const rm = e.target.closest('[data-rm]'); if (!rm) return;
+    try { await call('DELETE', `/api/admin/pastors/${editing.id}/photo/${rm.dataset.rm}`); await refreshEditing(); toast('Photo removed', 'ok'); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  });
+  $('#pmPhotos').addEventListener('change', async e => {
+    const inp = e.target.closest('[data-up]'); if (!inp || !inp.files[0]) return;
+    try {
+      toast('Uploading…');
+      const data = await squareImage(inp.files[0], 600);
+      await call('PUT', `/api/admin/pastors/${editing.id}/photo/${inp.dataset.up}`, { data });
+      await refreshEditing(); toast('✓ Photo saved', 'ok');
+    } catch (err) { toast(errMsg(err), 'err', 4500); }
+  });
+  async function refreshEditing() {
+    const keep = { name: $('#pmName').value, groupId: Number($('#pmGroup').value) || null, color: $('#pmColor').value, avatarSeed: editing.avatarSeed, shuffled: editing.shuffled };
+    await load();
+    editing = { ...D.pastors.find(p => p.id === editing.id), ...keep };
+    renderPhotos();
+  }
+  /** Centre-crop to a square and downscale, returning a JPEG data URL. */
+  function squareImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const s = Math.min(img.naturalWidth, img.naturalHeight), out = Math.min(size, s);
+        const c = document.createElement('canvas'); c.width = c.height = out;
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, out, out);
+        cx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, out, out);
+        URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', .88));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Couldn’t read that image')); };
+      img.src = url;
+    });
+  }
+  function closePastor() { $('#pModal').hidden = true; editing = null; }
+  closeOnEscape($('#pModal'), closePastor);
+  $('#pmCancel').onclick = closePastor;
+  $('#pmSave').onclick = async () => {
+    const body = { name: $('#pmName').value.trim(), groupId: Number($('#pmGroup').value) || null, color: $('#pmColor').value, avatarSeed: editing.avatarSeed };
+    if (!body.name) { toast('Name is required', 'err'); $('#pmName').focus(); return; }
+    try {
+      if (editing.new) {
+        const r = await call('POST', '/api/admin/pastors', body);
+        await call('PATCH', '/api/admin/pastors/' + r.id, body);
+        toast('✓ Pastor added — now you can add photos', 'ok');
+        await load();
+        openPastor(D.pastors.find(p => p.id === r.id));
+      } else {
+        await call('PATCH', '/api/admin/pastors/' + editing.id, body);
+        toast('✓ Saved', 'ok'); closePastor(); load();
+      }
+    } catch (err) { toast(errMsg(err), 'err', 4500); }
+  };
+  $('#pmName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#pmSave').click(); });
+  $('#pmDelete').onclick = async () => {
+    const b = $('#pmDelete');
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Tap again to delete'; return; }
+    try { await call('DELETE', '/api/admin/pastors/' + editing.id); toast('Pastor deleted', 'ok'); closePastor(); load(); }
+    catch (err) { toast(errMsg(err), 'err', 5000); b.classList.remove('armed'); b.textContent = 'Delete'; }
+  };
+
+  /* ── Settings ── */
+  const SPECIALS = [
+    ['santa', 'Santa heist', 'The money lands on the wrong team, then a pastor from a third team delivers it dressed as Santa. Needs at least three teams.'],
+    ['grinch', 'Grinch', 'The Grinch sneaks in and poops the money out onto the team’s total.'],
+    ['rudolph', 'Rudolph', 'Rudolph flies back and forth, closer each time, then drops the money on the team’s total.'],
+    ['plane', 'Money plane', 'A paper airplane folded from money loops in, lands on the team’s total and unfolds.'],
+    ['strike', 'A-10 strike', 'A masked bad guy sneaks along the bottom until an A-10 Warthog blasts him, and the money bursts out.'],
+    ['snow', 'Snow harder', 'It snows hard over the whole board.'],
+    ['hats', 'Santa hats', 'Every pastor gets a Santa hat.'],
+    ['sixSeven', '6-7 dance', 'Every team does the hand dance while the background flashes. Any gift whose amount contains these digits counts: $67, $167, $6.70…'],
+  ];
+  $('#specials').innerHTML = SPECIALS.map(([k, name, text]) => `
+    <div class="row special">
+      <label class="switch"><input id="${k}On" type="checkbox"> ${name}</label>
+      <label class="field"><span>Pledge amount</span><div class="money"><b>$</b><input id="${k}Amount" type="text" inputmode="decimal"></div></label>
+      <label class="field"><span>Duration</span><div class="money secs"><input id="${k}Seconds" type="number" min="2" max="60" step="1" inputmode="numeric"><b>sec</b></div></label>
+    </div>
+    <p class="small" style="margin:6px 0 0">${text}</p>`).join('');
+  SPECIALS.forEach(([k]) => $('#' + k + 'Amount').addEventListener('input', e => sanitizeAmount(e.target)));
+  const specialValues = () => Object.fromEntries(SPECIALS.flatMap(([k]) => [[k + 'On', $('#' + k + 'On').checked],
+    [k + 'Amount', parseAmt($('#' + k + 'Amount').value) || 0], [k + 'Seconds', Number($('#' + k + 'Seconds').value)]]));
+  function renderSettings() {
+    $('#sTitle').value = D.settings.title; $('#sBig').value = D.settings.bigGift; $('#sAnim').value = D.settings.animSeconds ?? 2.5; $('#sJokeEvery').value = D.settings.jokeEvery ?? 45; $('#sTest').checked = !!D.settings.testMode; $('#sDonor').checked = !!D.settings.showDonor;
+    $('#sScale').value = D.settings.groupScale; $('#sScaleOut').textContent = $('#sScale').value + '%';
+    $('#sSounds').checked = !!D.settings.sounds;
+    $('#sMile').value = D.settings.milestoneEvery; $('#sGoal').value = D.settings.goal || ''; $('#menuOn').checked = !!D.settings.menuOn; $('#fightOn').checked = !!D.settings.fightOn; $('#fightSeconds').value = D.settings.fightSeconds; SPECIALS.forEach(([k]) => { $('#' + k + 'On').checked = !!D.settings[k + 'On']; $('#' + k + 'Amount').value = D.settings[k + 'Amount'] || ''; $('#' + k + 'Seconds').value = D.settings[k + 'Seconds']; });
+  }
+  ['#sBig', '#sMile', '#sGoal'].forEach(id => $(id).addEventListener('input', e => sanitizeAmount(e.target)));
+  $('#sScale').addEventListener('input', e => { $('#sScaleOut').textContent = e.target.value + '%'; });
+  $('#sScale').addEventListener('change', async e => {
+    try { await call('POST', '/api/admin/group-scale', { groupScale: Number(e.target.value) }); D.settings.groupScale = Number(e.target.value); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  });
+  $('#sSave').onclick = async () => {
+    try {
+      await call('PUT', '/api/admin/settings', { title: $('#sTitle').value, bigGift: parseAmt($('#sBig').value), animSeconds: Number($('#sAnim').value), showDonor: $('#sDonor').checked,
+        sounds: $('#sSounds').checked, milestoneEvery: parseAmt($('#sMile').value), goal: parseAmt($('#sGoal').value), ...specialValues(), menuOn: $('#menuOn').checked, fightOn: $('#fightOn').checked, fightSeconds: Number($('#fightSeconds').value), testMode: $('#sTest').checked });
+      toast('✓ Settings saved — the dashboard updates right away', 'ok'); load();
+    } catch (err) { toast(errMsg(err), 'err'); }
+  };
+
+  /* ── Auction timer ── */
+  let clockSkew = 0;   // server time − this computer's time
+  const auctionClosed = () => !!D.settings.auctionEndsAt && Date.now() + clockSkew >= D.settings.auctionEndsAt;
+  function tickAuction() {
+    if (!D) return;
+    const end = D.settings.auctionEndsAt, closed = auctionClosed();
+    $('#aucClock').textContent = !end ? 'No timer' : closed ? 'Closed' : countdownStr(end - Date.now() - clockSkew);
+    $('#aucClock').classList.toggle('closed', closed);
+    $('#aucStatus').textContent = !end ? 'Gifts can be entered at any time.'
+      : closed ? `Time ran out ${whenStr(end)}. To reopen, resume with no time limit, or give more minutes or a new end time.`
+      : `Open until ${whenStr(end)}${D.settings.auctionResumedAt ? ' (resumed)' : ''}.`;
+    $('#aucMinsGo').textContent = closed ? '▶ Resume' : 'Start countdown';
+    $('#aucAtGo').textContent = closed ? '▶ Resume until then' : 'Set end time';
+    $('#recapBtn').textContent = D.settings.showRecap ? '✕ Hide night recap' : '📊 Show night recap';
+    $('#aucOpen').hidden = !closed; $('#aucEnd').hidden = closed; $('#aucClear').hidden = closed || !end;
+  }
+  setInterval(tickAuction, 250);
+  async function auction(body, done) {
+    try {
+      Object.assign(D.settings, await call('POST', '/api/admin/auction', body));
+      delete D.settings.ok; tickAuction(); toast(done, 'ok'); return true;
+    } catch (err) { toast(errMsg(err), 'err', 4000); load().catch(() => {}); return false; }
+  }
+  const startOrResume = () => auctionClosed() ? ['resume', '✓ Auction resumed'] : ['set', '✓ Timer set'];
+  $('#aucMinsGo').onclick = async () => {
+    const minutes = Number($('#aucMins').value);
+    if (!(minutes > 0)) { toast('Enter how many minutes', 'err'); $('#aucMins').focus(); return; }
+    const [action, done] = startOrResume();
+    if (await auction({ action, minutes }, done)) $('#aucMins').value = '';
+  };
+  $('#aucAtGo').onclick = async () => {
+    const endsAt = new Date($('#aucAt').value).getTime();
+    if (!endsAt) { toast('Pick a date and time', 'err'); $('#aucAt').focus(); return; }
+    const [action, done] = startOrResume();
+    if (await auction({ action, endsAt }, done)) $('#aucAt').value = '';
+  };
+  $('#aucEnd').onclick = () => { if (confirm('End the auction now? No more gifts can be entered until you resume it.')) auction({ action: 'end' }, '✓ Auction ended'); };
+  $('#recapBtn').onclick = async () => {
+    const show = !D.settings.showRecap;
+    try { await call('POST', '/api/admin/recap', { show }); D.settings.showRecap = show; tickAuction(); toast(show ? '✓ Recap is on the dashboard' : '✓ Recap hidden', 'ok'); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  };
+  $('#aucOpen').onclick = () => auction({ action: 'resume' }, '✓ Auction resumed, with no time limit');
+  $('#aucClear').onclick = () => auction({ action: 'clear' }, '✓ Timer removed');
+
+  /* ── Card layout: order, width (in 12ths) and collapsed state, remembered on this computer ── */
+  const DEFAULT_WIDTHS = { groups: 6, timer: 6, dashboard: 6, comments: 12, jokes: 12, data: 6, backups: 6 };
+  const main = $('#adminView'), cards = () => $$('.card[data-card]', main), DEFAULT_ORDER = cards().map(c => c.dataset.card);
+  const cardOf = id => $(`.card[data-card="${id}"]`, main);
+  let layout = {};
+  try { layout = JSON.parse(store.get('admin_layout')) || {}; } catch (e) {}
+  function saveLayout() {
+    layout = { order: cards().map(c => c.dataset.card),
+      widths: Object.fromEntries(cards().map(c => [c.dataset.card, Number(c.style.getPropertyValue('--w'))])),
+      collapsed: cards().filter(c => $('.cbody', c).hidden).map(c => c.dataset.card) };
+    store.set('admin_layout', JSON.stringify(layout));
+  }
+  const setWidth = (card, w) => card.style.setProperty('--w', Math.min(12, Math.max(3, Math.round(w) || 12)));
+  function setFolded(card, folded) { $('.cbody', card).hidden = folded; $('.fold', card).setAttribute('aria-expanded', !folded); }
+  function applyLayout() {
+    const order = (layout.order || []).filter(id => DEFAULT_ORDER.includes(id));
+    DEFAULT_ORDER.forEach((id, i) => { if (!order.includes(id)) order.splice(i, 0, id); });   // cards added since it was saved
+    order.forEach(id => {
+      const card = cardOf(id);
+      main.appendChild(card);
+      setWidth(card, (layout.widths || {})[id] || DEFAULT_WIDTHS[id]);
+      setFolded(card, (layout.collapsed || []).includes(id));
+    });
+  }
+  // each card takes as many 2px grid rows as it is tall, plus the gap below it
+  const sizer = new ResizeObserver(entries => entries.forEach(({ target }) => {
+    target.style.gridRowEnd = 'span ' + Math.ceil((target.offsetHeight + 18) / 2);
+  }));
+  $$('.full', main).forEach(el => sizer.observe(el));
+  cards().forEach(card => {
+    const h = $(':scope > h2', card), name = h.textContent;
+    const head = document.createElement('div'), body = document.createElement('div');
+    head.className = 'chead'; body.className = 'cbody';
+    head.innerHTML = `<button type="button" class="grip" title="Drag to move (or use the arrow keys)" aria-label="Move ${esc(name)}">⠿</button>
+      <button type="button" class="fold" aria-label="Show or hide ${esc(name)}"><span>▸</span></button>`;
+    body.append(...[...card.children].filter(c => c !== h));
+    head.insertBefore(h, head.lastElementChild);
+    card.append(head, body);
+    card.insertAdjacentHTML('beforeend', `<button type="button" class="rsz" title="Drag to change width (or use the arrow keys)" aria-label="Width of ${esc(name)}"></button>`);
+    const toggle = () => { setFolded(card, !body.hidden); saveLayout(); };
+    h.onclick = toggle; $('.fold', head).onclick = toggle;
+    sizer.observe(card);
+    dragCard(card);
+  });
+  // follow a pointer drag until it is let go
+  function track(e, card, cls, onMove) {
+    e.preventDefault();
+    card.classList.add(cls); document.body.classList.add('dragging');
+    let last = e, frame = requestAnimationFrame(function scroll() {   // scroll the page when dragging near its edge
+      const edge = 70, d = last.clientY < edge ? -14 : last.clientY > innerHeight - edge ? 14 : 0;
+      if (cls === 'moving' && d) { scrollBy(0, d); onMove(last); }
+      frame = requestAnimationFrame(scroll);
+    });
+    const move = ev => { last = ev; onMove(ev); };
+    const up = () => {
+      cancelAnimationFrame(frame); card.classList.remove(cls); document.body.classList.remove('dragging');
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      saveLayout();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  function dragCard(card) {
+    const grip = $('.grip', card), rsz = $('.rsz', card);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button) return;
+      let lastOver = null;   // swap once per card entered, so the layout doesn't flicker
+      track(e, card, 'moving', ev => {
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.card[data-card]');
+        if (over !== lastOver && over && over !== card) {
+          const after = card.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+          over[after ? 'after' : 'before'](card);
+        }
+        lastOver = over;
+      });
+    });
+    grip.addEventListener('keydown', e => {
+      const back = e.key === 'ArrowUp' || e.key === 'ArrowLeft', on = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+      if (!back && !on) return;
+      e.preventDefault();
+      const list = cards(), other = list[list.indexOf(card) + (back ? -1 : 1)];
+      if (!other) return;
+      other[back ? 'before' : 'after'](card); grip.focus(); saveLayout();
+    });
+    rsz.addEventListener('pointerdown', e => {
+      if (e.button) return;
+      track(e, card, 'sizing', ev => {
+        const style = getComputedStyle(main), gap = parseFloat(style.columnGap);
+        const col = (main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + gap) / 12;
+        setWidth(card, (ev.clientX - card.getBoundingClientRect().left + gap) / col);
+      });
+    });
+    rsz.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (!d) return;
+      e.preventDefault(); setWidth(card, Number(card.style.getPropertyValue('--w')) + d); saveLayout();
+    });
+  }
+  $('#resetLayout').onclick = () => {
+    layout = { collapsed: cards().filter(c => $('.cbody', c).hidden).map(c => c.dataset.card) };
+    applyLayout(); saveLayout();
+  };
+  applyLayout();
+
+  /* ── Data ── */
+  function renderStats() {
+    const s = D.stats;
+    $('#stats').innerHTML = `<div>Gifts<b class="num">${s.gifts}</b></div><div>Pledged<b class="num">${money(s.total)}</b></div>
+      <div>Paid<b class="num">${s.paid}</b></div><div>Donors<b class="num">${s.donors}</b></div><div>Test gifts<b class="num">${s.tests}</b></div>`;
+  }
+  $('#clearTests').onclick = async () => {
+    try { const r = await call('POST', '/api/test/clear'); toast(`Deleted ${r.deleted} test gift(s)`, 'ok'); load(); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  };
+  $('#resetAll').onclick = () => { $('#resetTxt').value = ''; $('#resetModal').hidden = false; setTimeout(() => $('#resetTxt').focus(), 50); };
+  const closeReset = () => { $('#resetModal').hidden = true; };
+  closeOnEscape($('#resetModal'), closeReset);
+  $('#resetCancel').onclick = closeReset;
+  $('#resetOk').onclick = async () => {
+    try { const r = await call('POST', '/api/admin/reset', { confirm: $('#resetTxt').value.trim() }); toast(`Deleted ${r.deleted} gift(s)`, 'ok'); closeReset(); load(); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  };
+
+  live(d => {
+    const typing = document.activeElement && document.activeElement.closest('#adminView') && document.activeElement.matches('input, textarea, select');
+    if (D && !$('#adminView').hidden && $('#pModal').hidden && $('#resetModal').hidden && !typing) load().catch(() => {});
+  });
+  boot();
+</script>
+</body>
+</html>

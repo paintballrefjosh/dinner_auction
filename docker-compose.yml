@@ -1,0 +1,62 @@
+name: giving-challenge
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: giving
+      POSTGRES_USER: giving
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-giving}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U giving -d giving"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ./app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://giving:${DB_PASSWORD:-giving}@db:5432/giving
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-changeme}
+      CASHIER_USER: ${CASHIER_USER:-monies}
+      CASHIER_PASSWORD: ${CASHIER_PASSWORD:-monies}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      TZ: ${TZ:-America/Chicago}
+      BACKUP_DIR: /backups
+      BACKUP_MINUTES: ${BACKUP_MINUTES:-5}
+    ports:
+      - "${APP_PORT:-8737}:3000"
+    volumes:
+      - ./backups:/backups
+
+  # Copies the database into ./backups every few minutes (only when something changed). See README → Backups.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: giving
+      PGDATABASE: giving
+      PGPASSWORD: ${DB_PASSWORD:-giving}
+      BACKUP_MINUTES: ${BACKUP_MINUTES:-5}
+      BACKUP_KEEP: ${BACKUP_KEEP:-200}
+      TZ: ${TZ:-America/Chicago}
+    volumes:
+      - ./backups:/backups
+      - ./backup/backup.sh:/backup.sh:ro
+
+volumes:
+  dbdata:
