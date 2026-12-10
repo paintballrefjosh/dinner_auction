@@ -1,6 +1,6 @@
 # Christmas Giving Challenge
 
-A live fundraising app for a church dinner. Volunteers record pledges for pastors (or groups of pastors), cashiers mark them paid, and a big-screen dashboard animates the team totals. See `README.md` for what each page does; open tasks live in `TODO.md`.
+A live fundraising app for a church dinner. Volunteers record pledges for pastors (or groups of pastors), cashiers mark them paid, and a big-screen dashboard animates the team totals. See `README.md` for what each page does.
 
 ## Before you commit
 
