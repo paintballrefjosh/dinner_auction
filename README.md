@@ -73,7 +73,8 @@ fullscreen projector or NDI (DistroAV plugin). After updating the app, use **Ref
   the dashboard, so run its audio to the sound booth. Click the dashboard once (**Click to turn on sound**) after opening
   it, or start Chrome with `--autoplay-policy=no-user-gesture-required`. There's an off switch in Admin.
 - **Special gift amounts.** Certain amounts start their own animation: Santa heist, Grinch, Rudolph, a money paper
-  airplane, an A-10 strike, harder snow, Santa hats and the 6-7 dance. Admin sets each one's on/off switch, amount and
+  airplane, an A-10 strike, a foil balloon that a
+  pastor pops (Admin picks who), harder snow, Santa hats and the 6-7 dance. Admin sets each one's on/off switch, amount and
   duration. The dashboard footer can list the amounts, adding each picture once someone has given it.
   A lead change can also start a snowball fight.
 - **Admin layout.** Drag ⠿ to move a card, drag its right edge to change its width, and click its title to collapse it.
@@ -83,6 +84,8 @@ fullscreen projector or NDI (DistroAV plugin). After updating the app, use **Ref
   Turn test mode off before the event.
 - **Donors.** Entry looks up existing donors as you type. A name with no match creates a new donor
   (matching ignores case and extra spaces).
+  Tick **Show the donor’s name on the big screen** if they want their name under the +$ pop-up; it's off unless ticked,
+  and Admin can turn names off altogether.
 - **Live updates.** Pages get changes instantly over server-sent events, and also poll every so often as a backup.
 - **Double entries.** If a pledge with the same donor and amount was saved in the last 15 minutes, Entry asks
   "Already entered?" and shows who entered it. The volunteer picks **Already in · don't add** or **It's a new gift · add it**.

@@ -92,6 +92,7 @@
   .prow { display: flex; gap: 8px; align-items: center; }
   .prow input[type=text] { flex: 1 1 auto; min-width: 0; min-height: 44px; border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 16px; background: #fff; }
   .prow input[type=text]:focus { border-color: var(--accent); outline: none; }
+  .prow select.look { flex: 0 0 auto; max-width: none; }
   .prow select { flex: 0 0 210px; min-height: 44px; border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 15px; background: #fff; max-width: 40%; }
   .prow.add input[type=text] { border-style: dashed; }
   .prow .addbtn { min-height: 44px; border-radius: 10px; border: 0; background: var(--pine); color: #fff; font-weight: 800; padding: 0 16px; }
@@ -223,7 +224,7 @@
       </div>
       <p class="small" style="margin:8px 0 0">The dashboard celebrates each time the grand total passes another step (0 turns that off). A goal adds a meter beside the grand total.</p>
       <h3 style="margin:16px 0 0">Special gift animations</h3>
-      <p class="small" style="margin:6px 0 0">A gift of exactly the pledge amount gets that animation. Santa, Grinch, Rudolph, Money plane and A-10 play one at a time and need different amounts.</p>
+      <p class="small" style="margin:6px 0 0">A gift of exactly the pledge amount gets that animation. Santa, Grinch, Rudolph, Money plane, A-10 and Balloon pop play one at a time and need different amounts.</p>
       <label class="switch" style="margin-top:10px"><input id="menuOn" type="checkbox"> Show these amounts in the dashboard footer — each gets its picture once someone gives that amount (triple-wide screen only)</label>
       <div id="specials"></div>
       <div class="row special">
@@ -232,7 +233,7 @@
       </div>
       <p class="small" style="margin:6px 0 0">No amount needed: when a team takes the lead, the other teams pelt it with snowballs. At most once every 30 seconds.</p>
       <label class="switch" style="margin-top:12px"><input id="sSounds" type="checkbox"> Sound effects — gift chimes, big-gift fanfare, last-10-seconds ticking and the finale, played by the dashboard computer</label>
-      <label class="switch" style="margin-top:12px"><input id="sDonor" type="checkbox"> Display donor's name — show who gave under the +$ pop-up when a gift lands on the dashboard</label>
+      <label class="switch" style="margin-top:12px"><input id="sDonor" type="checkbox"> Allow donor names — Entry gets a “Show the donor’s name” box, and a ticked name appears under the +$ pop-up on the dashboard</label>
       <label class="switch" style="margin-top:12px"><input id="sTest" type="checkbox"> Test mode — show the Simulate / Big gift / Clear test buttons on the dashboard</label>
       <div class="actions"><span></span><button id="sSave" class="btn btn-primary">Save settings</button></div>
     </section>
@@ -442,10 +443,12 @@
       showCounts();
     } catch (e) {}
   }, 5000);
+  const lookHtml = look => `<select class="look" aria-label="Face" title="The face this team pulls"><option value="surprised"${look === 'sideeye' ? '' : ' selected'}>😮 Surprised</option><option value="sideeye"${look === 'sideeye' ? ' selected' : ''}>😒 Side-eye</option></select>`;
   function rowHtml(p) {
     return `<div class="prow${p.disabled ? ' off' : ''}" data-id="${p.id}">
       <input type="text" maxlength="200" value="${esc(p.text)}" aria-label="Text">
       ${p.kind === 'joke' ? `<select aria-label="Who says it">${targetOptions(p.target)}</select>` : ''}
+      ${p.kind === 'jokeReact' ? lookHtml(p.look) : ''}
       ${tallyHtml(p)}${toggleHtml(p)}
       <button class="iconbtn del" data-del="${p.id}" type="button" title="Delete this line" aria-label="Delete">🗑</button>
     </div>`;
@@ -454,6 +457,7 @@
     return `<div class="prow add" data-add="${kind}">
       <input type="text" maxlength="200" placeholder="${kind === 'joke' ? 'Add a joke or saying…' : 'Add a line…'}" aria-label="New line">
       ${kind === 'joke' ? `<select aria-label="Who says it">${targetOptions('all')}</select>` : ''}
+      ${kind === 'jokeReact' ? lookHtml('surprised') : ''}
       <button class="addbtn" type="button">Add</button>
     </div>`;
   }
@@ -585,20 +589,20 @@
   });
   async function savePhraseRow(row) {
     const p = PHRASES.find(x => x.id === Number(row.dataset.id)); if (!p) return;
-    const text = row.querySelector('input').value.trim(), sel = row.querySelector('select');
-    const target = sel ? sel.value : 'all';
-    if (text === p.text && target === p.target) return;
+    const text = row.querySelector('input').value.trim(), sel = row.querySelector('select:not(.look)'), lk = row.querySelector('select.look');
+    const target = sel ? sel.value : 'all', look = lk ? lk.value : undefined;
+    if (text === p.text && target === p.target && (look === undefined || look === p.look)) return;
     if (!text) { row.querySelector('input').value = p.text; toast('Text can’t be empty — use 🗑 to delete the line', 'err'); return; }
     try {
-      Object.assign(p, await call('PATCH', '/api/admin/phrases/' + p.id, { text, target }));
+      Object.assign(p, await call('PATCH', '/api/admin/phrases/' + p.id, { text, target, look }));
       row.classList.add('saved'); setTimeout(() => row.classList.remove('saved'), 900);
     } catch (err) { toast(errMsg(err), 'err'); }
   }
   async function addPhrase(row) {
-    const input = row.querySelector('input'), sel = row.querySelector('select');
+    const input = row.querySelector('input'), sel = row.querySelector('select:not(.look)'), lk = row.querySelector('select.look');
     const text = input.value.trim(); if (!text) { input.focus(); return; }
     try {
-      PHRASES.push(await call('POST', '/api/admin/phrases', { kind: row.dataset.add, text, target: sel ? sel.value : 'all' }));
+      PHRASES.push(await call('POST', '/api/admin/phrases', { kind: row.dataset.add, text, target: sel ? sel.value : 'all', look: lk ? lk.value : undefined }));
       const list = row.closest('.plist'); list.innerHTML = listHtml(list.dataset.kind);
       list.querySelector('.prow.add input').focus();
     } catch (err) { toast(errMsg(err), 'err'); }
@@ -826,6 +830,7 @@
     ['rudolph', 'Rudolph', 'Rudolph flies back and forth, closer each time, then drops the money on the team’s total.'],
     ['plane', 'Money plane', 'A paper airplane folded from money loops in, lands on the team’s total and unfolds.'],
     ['strike', 'A-10 strike', 'A masked bad guy sneaks along the bottom until an A-10 Warthog blasts him, and the money bursts out.'],
+    ['balloon', 'Balloon pop', 'A shiny foil balloon floats down onto the team’s ornament, and the pastor chosen below hops over and pops it, spilling the money onto the total.'],
     ['snow', 'Snow harder', 'It snows hard over the whole board.'],
     ['hats', 'Santa hats', 'Every pastor gets a Santa hat.'],
     ['sixSeven', '6-7 dance', 'Every team does the hand dance while the background flashes. Any gift whose amount contains these digits counts: $67, $167, $6.70…'],
@@ -836,11 +841,13 @@
       <label class="field"><span>Pledge amount</span><div class="money"><b>$</b><input id="${k}Amount" type="text" inputmode="decimal"></div></label>
       <label class="field"><span>Duration</span><div class="money secs"><input id="${k}Seconds" type="number" min="2" max="60" step="1" inputmode="numeric"><b>sec</b></div></label>
     </div>
-    <p class="small" style="margin:6px 0 0">${text}</p>`).join('');
+    <p class="small" style="margin:6px 0 0">${text}</p>${k === 'balloon' ? '<label class="field" style="margin-top:8px;max-width:320px"><span>Who pops the balloon</span><select id="balloonPastor"></select></label>' : ''}`).join('');
   SPECIALS.forEach(([k]) => $('#' + k + 'Amount').addEventListener('input', e => sanitizeAmount(e.target)));
   const specialValues = () => Object.fromEntries(SPECIALS.flatMap(([k]) => [[k + 'On', $('#' + k + 'On').checked],
     [k + 'Amount', parseAmt($('#' + k + 'Amount').value) || 0], [k + 'Seconds', Number($('#' + k + 'Seconds').value)]]));
   function renderSettings() {
+    $('#balloonPastor').innerHTML = '<option value="0">Anyone (takes turns)</option>' + D.pastors.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    $('#balloonPastor').value = D.settings.balloonPastor || 0; if (!$('#balloonPastor').value) $('#balloonPastor').value = 0;
     $('#sTitle').value = D.settings.title; $('#sBig').value = D.settings.bigGift; $('#sAnim').value = D.settings.animSeconds ?? 2.5; $('#sJokeEvery').value = D.settings.jokeEvery ?? 45; $('#sTest').checked = !!D.settings.testMode; $('#sDonor').checked = !!D.settings.showDonor;
     $('#sScale').value = D.settings.groupScale; $('#sScaleOut').textContent = $('#sScale').value + '%';
     $('#sSounds').checked = !!D.settings.sounds;
@@ -855,7 +862,7 @@
   $('#sSave').onclick = async () => {
     try {
       await call('PUT', '/api/admin/settings', { title: $('#sTitle').value, bigGift: parseAmt($('#sBig').value), animSeconds: Number($('#sAnim').value), showDonor: $('#sDonor').checked,
-        sounds: $('#sSounds').checked, milestoneEvery: parseAmt($('#sMile').value), goal: parseAmt($('#sGoal').value), ...specialValues(), menuOn: $('#menuOn').checked, fightOn: $('#fightOn').checked, fightSeconds: Number($('#fightSeconds').value), testMode: $('#sTest').checked });
+        sounds: $('#sSounds').checked, milestoneEvery: parseAmt($('#sMile').value), goal: parseAmt($('#sGoal').value), ...specialValues(), balloonPastor: Number($('#balloonPastor').value), menuOn: $('#menuOn').checked, fightOn: $('#fightOn').checked, fightSeconds: Number($('#fightSeconds').value), testMode: $('#sTest').checked });
       toast('✓ Settings saved — the dashboard updates right away', 'ok'); load();
     } catch (err) { toast(errMsg(err), 'err'); }
   };

@@ -14,12 +14,13 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgres:
 
 // animSeconds: how long the dashboard's gift celebration runs (2.5s = the original speed); big gifts scale with it
 const DEFAULT_SETTINGS = { title: 'Christmas Giving Challenge', bigGift: 500, testMode: true, animSeconds: 2.5, groupScale: 100, santaOn: true, santaAmount: 20, santaSeconds: 22, grinchOn: true, grinchAmount: 13, grinchSeconds: 14, rudolphOn: true, rudolphAmount: 24, rudolphSeconds: 16,
+  balloonOn: true, balloonAmount: 80, balloonSeconds: 14, balloonPastor: 0,
   planeOn: true, planeAmount: 11, planeSeconds: 12, strikeOn: true, strikeAmount: 110, strikeSeconds: 14,
   snowOn: true, snowAmount: 25, snowSeconds: 20, hatsOn: true, hatsAmount: 12.25, hatsSeconds: 20, sixSevenOn: true, sixSevenAmount: 67, sixSevenSeconds: 8,
   fightOn: true, fightSeconds: 8,   // snowball fight when the lead changes
   restoredAt: 0,   // when a backup was last restored; dashboards reload when it changes
   menuOn: true,   // list the special amounts in the dashboard footer
-  showDonor: false, jokeEvery: 45,
+  showDonor: true, jokeEvery: 45,
   // dashboard extras: milestone step and goal in dollars (0 = off); showRecap is switched by /api/admin/recap
   milestoneEvery: 1000, goal: 0, sounds: true, showRecap: false,
   // auction timer, ms since epoch: set only through /api/admin/auction (null = no end time / never resumed)
@@ -77,6 +78,8 @@ CREATE TABLE IF NOT EXISTS donations (
 );
 CREATE INDEX IF NOT EXISTS donations_donor_idx ON donations(donor_id);
 CREATE INDEX IF NOT EXISTS donations_created_idx ON donations(created_at);
+-- the donor's choice on Entry: may this gift's name appear on the dashboard?
+ALTER TABLE donations ADD COLUMN IF NOT EXISTS show_name boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,
   value jsonb NOT NULL
@@ -96,6 +99,8 @@ ALTER TABLE phrases ADD COLUMN IF NOT EXISTS replier text NOT NULL DEFAULT 'othe
 -- how often the dashboard has shown each line, and Admin's off switch
 ALTER TABLE phrases ADD COLUMN IF NOT EXISTS shown int NOT NULL DEFAULT 0;
 ALTER TABLE phrases ADD COLUMN IF NOT EXISTS disabled boolean NOT NULL DEFAULT false;
+-- joke reactions: the face the team pulls, 'surprised' or 'sideeye'
+ALTER TABLE phrases ADD COLUMN IF NOT EXISTS look text NOT NULL DEFAULT 'surprised';
 `;
 
 const PHRASE_KINDS = ['win', 'shock', 'jealous', 'plead', 'sulk', 'faint', 'joke', 'jokeReact'];
@@ -250,7 +255,7 @@ function mapDonation(r) {
     id: r.id, donor: r.donor, donorId: r.donor_id, amount: r.amount_cents / 100, notes: r.notes, collector: r.collector,
     target, targetName, targetGroup: r.pastor_id ? r.pastor_group_name : null, recipientKey,
     paid: r.paid, paidAt: r.paid_at ? r.paid_at.getTime() : null, paidBy: r.paid_by, paidNotes: r.paid_notes,
-    isTest: r.is_test, ts: r.created_at.getTime(), editedAt: r.updated_at ? r.updated_at.getTime() : null, editedBy: r.edited_by
+    isTest: r.is_test, showName: r.show_name, ts: r.created_at.getTime(), editedAt: r.updated_at ? r.updated_at.getTime() : null, editedBy: r.edited_by
   };
 }
 
@@ -328,15 +333,16 @@ app.get('/api/totals', wrap(async (req, res) => {
     return { ...r, total: s ? Number(s.cents) / 100 : 0, count: s ? s.n : 0 };
   });
   // The latest gifts one by one, so the dashboard can celebrate each (and queue them). Donor names go to this
-  // public endpoint only when Admin turns "Display donor's name" on.
+  // public endpoint only for gifts
+  // whose donor chose to show it on Entry, and only while Admin allows names.
   const { rows } = await pool.query(`
-    SELECT d.id, d.amount_cents, dn.name AS donor,
+    SELECT d.id, d.amount_cents, d.show_name, dn.name AS donor,
            CASE WHEN d.group_id IS NOT NULL THEN 'g:' || d.group_id
                 WHEN p.group_id IS NOT NULL THEN 'g:' || p.group_id
                 ELSE 'p:' || d.pastor_id END AS key
     FROM donations d JOIN donors dn ON dn.id = d.donor_id LEFT JOIN pastors p ON p.id = d.pastor_id
     ORDER BY d.created_at DESC, d.id DESC LIMIT 50`);
-  const recent = rows.reverse().map(r => ({ id: r.id, key: r.key, amount: Number(r.amount_cents) / 100, ...(settings.showDonor && { donor: r.donor }) }));
+  const recent = rows.reverse().map(r => ({ id: r.id, key: r.key, amount: Number(r.amount_cents) / 100, ...(settings.showDonor && r.show_name && { donor: r.donor }) }));
   // which special amounts have been given at least once (6-7 counts any amount containing its digits)
   const { rows: given } = await pool.query('SELECT DISTINCT amount_cents::text AS c FROM donations');
   const specialsGiven = SPECIALS.map(s => s[0]).filter(k => {
@@ -365,13 +371,13 @@ app.get('/api/recap', wrap(async (req, res) => {
       GROUP BY a.id, a.created_at ORDER BY n DESC, cents DESC, a.created_at LIMIT 1`)]);
   const big = biggest.rows[0] && mapDonation(biggest.rows[0]), busy = busiest.rows[0];
   res.json({ givers: givers.rows[0].n,
-    biggest: big ? { amount: big.amount, targetName: big.targetName, ...(settings.showDonor && { donor: big.donor.replace(/ \(test\)$/i, '') }) } : null,
+    biggest: big ? { amount: big.amount, targetName: big.targetName, ...(settings.showDonor && big.showName && { donor: big.donor.replace(/ \(test\)$/i, '') }) } : null,
     busiest: busy ? { start: busy.start.getTime(), count: busy.n, total: Number(busy.cents) / 100 } : null });
 }));
 
 // dashboard text (public: the dashboard reads it); edited from Admin
 app.get('/api/phrases', wrap(async (req, res) => {
-  const { rows } = await pool.query('SELECT id, kind, text, target, parts, replier, shown, disabled FROM phrases ORDER BY kind, id');
+  const { rows } = await pool.query('SELECT id, kind, text, target, parts, replier, shown, disabled, look FROM phrases ORDER BY kind, id');
   res.json(rows.map(phraseOut));
 }));
 
@@ -417,7 +423,7 @@ async function findDuplicate(client, { id, donorName, cents, isTest }) {
   return rows[0] || null;
 }
 
-async function insertDonation({ id, donor, amount, notes, collector, target, isTest = false, allowDuplicate = false }) {
+async function insertDonation({ id, donor, amount, notes, collector, target, showName, isTest = false, allowDuplicate = false }) {
   const donorName = clean(donor, 120);
   if (!donorName) throw bad('Donor name is required');
   const cents = toCents(amount);
@@ -441,9 +447,9 @@ async function insertDonation({ id, donor, amount, notes, collector, target, isT
     }
     const donorId = await upsertDonor(client, donorName, isTest);
     const r = await client.query(
-      `INSERT INTO donations (id, donor_id, amount_cents, notes, collector, group_id, pastor_id, is_test)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING RETURNING id`,
-      [gid, donorId, cents, cleanNotes(notes), who, t.group_id, t.pastor_id, isTest]);
+      `INSERT INTO donations (id, donor_id, amount_cents, notes, collector, group_id, pastor_id, is_test, show_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [gid, donorId, cents, cleanNotes(notes), who, t.group_id, t.pastor_id, isTest, showName === true]);
     await client.query('COMMIT');
     return { id: gid, duplicate: !r.rows.length };
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
@@ -469,9 +475,10 @@ app.patch('/api/donations/:id', wrap(async (req, res) => {
     await client.query('BEGIN');
     const donorId = await upsertDonor(client, donorName);
     const r = await client.query(
-      `UPDATE donations SET donor_id=$2, amount_cents=$3, notes=$4, group_id=$5, pastor_id=$6, updated_at=now(), edited_by=$7
+      `UPDATE donations SET donor_id=$2, amount_cents=$3, notes=$4, group_id=$5, pastor_id=$6, updated_at=now(), edited_by=$7, show_name=COALESCE($8, show_name)
        WHERE id=$1 RETURNING id`,
-      [req.params.id, donorId, cents, cleanNotes(b.notes), t.group_id, t.pastor_id, clean(b.editedBy, 80)]);
+      [req.params.id, donorId, cents, cleanNotes(b.notes), t.group_id, t.pastor_id, clean(b.editedBy, 80),
+       b.showName === undefined ? null : b.showName === true]);
     if (!r.rows.length) throw bad('That gift no longer exists', 404);
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
@@ -525,7 +532,7 @@ app.get('/api/export.csv', requireCashier, wrap(async (req, res) => {
 const TEST_DONORS = ['Nguyen', 'Patel', 'Thompson', 'Rivera', 'Carter Family', 'Wilson', 'Martinez', 'Hall', 'Young', 'King', 'Wright', 'Scott'];
 // amount-triggered animations and effects: [settings prefix, name, shortest seconds, plays alone as its own act]
 const SPECIALS = [['santa', 'Santa heist', 6, true], ['grinch', 'Grinch', 6, true], ['rudolph', 'Rudolph', 6, true], ['plane', 'Money plane', 6, true],
-  ['strike', 'A-10 strike', 6, true], ['snow', 'Snow harder', 2, false], ['hats', 'Santa hats', 2, false], ['sixSeven', '6-7 dance', 2, false]];
+  ['strike', 'A-10 strike', 6, true], ['balloon', 'Balloon pop', 6, true], ['snow', 'Snow harder', 2, false], ['hats', 'Santa hats', 2, false], ['sixSeven', '6-7 dance', 2, false]];
 const TEST_AMOUNTS = [25, 50, 50, 100, 100, 100, 150, 200, 250, 300];
 async function requireTestMode(req) {
   if (isAdmin(req)) return;
@@ -544,7 +551,7 @@ app.post('/api/test/donation', wrap(async (req, res) => {
   const special = act && settings[act + 'On'] ? Number(settings[act + 'Amount']) : 0;
   const amount = special > 0 ? special : big ? Math.max(1000, Math.ceil(Number(settings.bigGift) || 500)) : pick(TEST_AMOUNTS);
   const out = await insertDonation({ donor: (big ? 'Big Gift Demo' : pick(TEST_DONORS)) + ' (test)', amount,
-    collector: 'Test', target: r.key, notes: 'Test gift', isTest: true, allowDuplicate: true });
+    collector: 'Test', target: r.key, notes: 'Test gift', showName: true, isTest: true, allowDuplicate: true });
   broadcast('donations');
   res.json({ ok: true, ...out });
 }));
@@ -785,7 +792,8 @@ admin.put('/settings', wrap(async (req, res) => {
     }
   }
   const taken = SPECIALS.filter(([k, , , alone]) => alone && vals[k + 'On'] !== false && vals[k + 'Amount']).map(([k]) => vals[k + 'Amount']);
-  if (new Set(taken).size !== taken.length) throw bad('Santa, Grinch, Rudolph, Money plane and A-10 need different amounts');
+  if (new Set(taken).size !== taken.length) throw bad('Animations that play one at a time need different amounts');
+  if (b.balloonPastor !== undefined) vals.balloonPastor = Math.max(0, Math.round(Number(b.balloonPastor)) || 0);
   if (b.menuOn !== undefined) vals.menuOn = !!b.menuOn;
   if (b.fightOn !== undefined) vals.fightOn = !!b.fightOn;
   if (b.fightSeconds !== undefined) {
@@ -850,7 +858,7 @@ admin.post('/recap', wrap(async (req, res) => {
 // a joke always has parts; old one-liners become a single teller line
 const phraseOut = r => r.kind === 'joke'
   ? { id: r.id, kind: r.kind, text: r.text, target: r.target, replier: r.replier, parts: Array.isArray(r.parts) && r.parts.length ? r.parts : [{ who: 'teller', text: r.text }], shown: r.shown, disabled: r.disabled }
-  : { id: r.id, kind: r.kind, text: r.text, target: r.target, shown: r.shown, disabled: r.disabled };
+  : { id: r.id, kind: r.kind, text: r.text, target: r.target, shown: r.shown, disabled: r.disabled, ...(r.kind === 'jokeReact' ? { look: r.look } : {}) };
 function cleanParts(parts) {
   const out = (Array.isArray(parts) ? parts : []).slice(0, 20)
     .map(p => ({ who: p && p.who === 'replier' ? 'replier' : 'teller', text: clean(p && p.text, 200) }))
@@ -862,11 +870,13 @@ async function phraseFields(kind, b) {
   if (kind !== 'joke') {
     const text = clean(b.text, 200);
     if (!text) throw bad('Type the text first');
-    return { text, target: 'all', parts: null, replier: 'other' };
+    // look only changes when the request names it (a text edit keeps the face)
+    const look = b.look === undefined ? null : b.look === 'sideeye' ? 'sideeye' : 'surprised';
+    return { text, target: 'all', parts: null, replier: 'other', look };
   }
   const parts = cleanParts(b.parts || [{ who: 'teller', text: b.text }]);
   const replier = b.replier === undefined || b.replier === 'other' ? 'other' : await checkTarget(b.replier);
-  return { text: parts[0].text, target: await checkTarget(b.target), parts: JSON.stringify(parts), replier };
+  return { text: parts[0].text, target: await checkTarget(b.target), parts: JSON.stringify(parts), replier, look: null };
 }
 async function checkTarget(t) {
   const target = String(t || 'all');
@@ -881,7 +891,7 @@ admin.post('/phrases', wrap(async (req, res) => {
   const b = req.body || {};
   if (!PHRASE_KINDS.includes(b.kind)) throw bad('Unknown list');
   const f = await phraseFields(b.kind, b);
-  const { rows } = await pool.query('INSERT INTO phrases (kind, text, target, parts, replier) VALUES ($1,$2,$3,$4,$5) RETURNING *', [b.kind, f.text, f.target, f.parts, f.replier]);
+  const { rows } = await pool.query('INSERT INTO phrases (kind, text, target, parts, replier, look) VALUES ($1,$2,$3,$4,$5,COALESCE($6,\'surprised\')) RETURNING *', [b.kind, f.text, f.target, f.parts, f.replier, f.look]);
   broadcast('phrases'); res.json(phraseOut(rows[0]));
 }));
 admin.patch('/phrases/:id', wrap(async (req, res) => {
@@ -889,7 +899,7 @@ admin.patch('/phrases/:id', wrap(async (req, res) => {
   const cur = await pool.query('SELECT kind FROM phrases WHERE id = $1', [req.params.id]);
   if (!cur.rowCount) throw bad('That line was already deleted', 404);
   const f = await phraseFields(cur.rows[0].kind, b);
-  const { rows } = await pool.query('UPDATE phrases SET text=$2, target=$3, parts=$4, replier=$5 WHERE id=$1 RETURNING *', [req.params.id, f.text, f.target, f.parts, f.replier]);
+  const { rows } = await pool.query('UPDATE phrases SET text=$2, target=$3, parts=$4, replier=$5, look=COALESCE($6, look) WHERE id=$1 RETURNING *', [req.params.id, f.text, f.target, f.parts, f.replier, f.look]);
   broadcast('phrases'); res.json(phraseOut(rows[0]));
 }));
 admin.post('/phrases/:id/enabled', wrap(async (req, res) => {

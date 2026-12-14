@@ -43,6 +43,9 @@
   .dhint.found { color: var(--ok); }
   .dhint.new { color: #9a6a00; }
 
+  .showname { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 0 14px; font-size: 18px; font-weight: 700; cursor: pointer; }
+  .showname[hidden] { display: none; }
+  .showname input { width: 26px; height: 26px; flex: none; margin: 0; accent-color: var(--pine); }
   .add { width: 100%; min-height: 76px; font-size: 24px; font-weight: 800; border-radius: 18px;
     background: linear-gradient(180deg, #c8183a, #9c0f27); color: #fff; box-shadow: 0 8px 20px rgba(179,18,46,.35), inset 0 -3px 0 rgba(0,0,0,.15);
     border: 2px solid var(--gold); touch-action: manipulation; }
@@ -94,6 +97,7 @@
       </div>
       <div id="donorHint" class="dhint" aria-live="polite"></div>
     </div>
+    <label class="showname" hidden><input id="showName" type="checkbox"> Show the donor’s name on the big screen</label>
     <label class="field" id="fAmount"><span>Amount *</span>
       <div class="money"><b>$</b><input id="amount" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0"></div>
     </label>
@@ -135,6 +139,7 @@
       <div class="label">Credit to</div>
       <div id="eTargets" class="pills" style="margin-bottom:16px"></div>
       <label class="field"><span>Donor name *</span><input id="eDonor" type="text" autocapitalize="words" autocomplete="off" autocorrect="off"></label>
+      <label class="showname" hidden><input id="eShowName" type="checkbox"> Show the donor’s name on the big screen</label>
       <label class="field"><span>Amount *</span><div class="money"><b>$</b><input id="eAmount" type="text" inputmode="decimal" autocomplete="off"></div></label>
       <label class="field"><span>Notes</span><textarea id="eNotes" rows="2"></textarea></label>
       <div class="actions">
@@ -249,6 +254,7 @@
     el.closest('.field') && el.closest('.field').classList.remove('invalid');
     els.msg.textContent = '';
   }));
+  $('#showName').addEventListener('change', () => { pendingId = null; });
   els.amount.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); els.amount.blur(); } });
 
   /* ── Possible double entry: the server refuses a same-donor, same-amount pledge from the last few minutes
@@ -261,7 +267,7 @@
     setTimeout(() => $('#dupSkip').focus(), 50);
   }
   function clearForm() {
-    els.donor.value = ''; els.amount.value = ''; els.notes.value = ''; matches = []; donorHint();
+    els.donor.value = ''; els.amount.value = ''; els.notes.value = ''; $('#showName').checked = false; matches = []; donorHint();
     selected = ''; target = ''; pendingId = null; renderTeams();
   }
   $('#dupAgain').onclick = () => { $('#dupModal').hidden = true; submit(true); };
@@ -281,7 +287,7 @@
     pendingId = pendingId || uid();
     const label = (targetsOf(RECIPIENTS).find(t => t.key === target) || {}).label || '';
     try {
-      await api('POST', '/api/donations', { id: pendingId, collector: staff(), target, donor, amount, notes: els.notes.value.trim(), allowDuplicate });
+      await api('POST', '/api/donations', { id: pendingId, collector: staff(), target, donor, amount, notes: els.notes.value.trim(), showName: $('#showName').checked, allowDuplicate });
       toast(`✓ ${money(amount)} · ${donor} → ${label}`, 'ok');
       clearForm();
       if (recentOpen) loadRecent();
@@ -334,7 +340,7 @@
   $('#eAmount').addEventListener('input', e => sanitizeAmount(e.target));
   function openEdit(r) {
     editing = r; editTarget = r.recipientKey;
-    $('#eDonor').value = r.donor; $('#eAmount').value = r.amount; $('#eNotes').value = r.notes || '';
+    $('#eDonor').value = r.donor; $('#eAmount').value = r.amount; $('#eNotes').value = r.notes || ''; $('#eShowName').checked = !!r.showName;
     const del = $('#eDelete'); del.classList.remove('armed'); del.textContent = 'Delete';
     renderEditTargets();
     $('#editModal').hidden = false;
@@ -350,7 +356,7 @@
     if (!amount) { toast('Enter an amount greater than $0', 'err'); return; }
     const btn = $('#eSave'); btn.disabled = true; btn.textContent = 'Saving…';
     try {
-      await api('PATCH', '/api/donations/' + encodeURIComponent(editing.id), { donor, amount, target: editTarget, notes: $('#eNotes').value.trim(), editedBy: staff() });
+      await api('PATCH', '/api/donations/' + encodeURIComponent(editing.id), { donor, amount, target: editTarget, notes: $('#eNotes').value.trim(), showName: $('#eShowName').checked, editedBy: staff() });
       toast('✓ Gift updated', 'ok'); closeEdit();
     } catch (e) { toast('Not saved — ' + errMsg(e), 'err', 4500); }
     finally { btn.disabled = false; btn.textContent = 'Save'; }
@@ -369,6 +375,7 @@
     try {
       const s = await api('GET', '/api/state');
       RECIPIENTS = s.recipients;
+      $$('.showname').forEach(x => { x.hidden = !s.settings.showDonor; });   // Admin can turn names off altogether
       endsAt = s.settings.auctionEndsAt; clockSkew = s.now - Date.now(); checkClosed();
       if (selected && !RECIPIENTS.some(r => r.key === selected)) { selected = ''; target = ''; }
       renderTeams();
